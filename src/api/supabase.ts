@@ -1,0 +1,347 @@
+// Implementación de producción sobre Supabase.
+
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { Api } from './api';
+import { getTemplate, optionsFromTemplate, settingsFromTemplate, BASE_THEME } from '../lib/templates';
+import type {
+  Business,
+  BusinessEvent,
+  Category,
+  MembershipPayment,
+  Order,
+  Plan,
+  PlatformSettings,
+  Product,
+  Session,
+} from '../lib/types';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Row = Record<string, any>;
+
+const toBusiness = (r: Row): Business => ({
+  id: r.id,
+  slug: r.slug,
+  name: r.name,
+  tagline: r.tagline ?? '',
+  template: r.template,
+  plan: r.plan,
+  status: r.status,
+  paidUntil: r.paid_until,
+  courtesy: !!r.courtesy,
+  graceDays: r.grace_days,
+  whatsapp: r.whatsapp ?? '',
+  address: r.address ?? '',
+  instagram: r.instagram ?? '',
+  logoUrl: r.logo_url ?? '',
+  coverUrl: r.cover_url ?? '',
+  theme: { ...BASE_THEME, ...r.theme },
+  settings: { ...settingsFromTemplate('generico'), ...r.settings },
+  ownerEmail: r.owner_email ?? '',
+  adminNotes: r.admin_notes ?? '',
+  createdAt: r.created_at,
+});
+
+const toCategory = (r: Row): Category => ({ id: r.id, businessId: r.business_id, name: r.name, position: r.position, active: r.active });
+const fromCategory = (c: Category) => ({ id: c.id, business_id: c.businessId, name: c.name, position: c.position, active: c.active });
+
+const toProduct = (r: Row): Product => ({
+  id: r.id,
+  businessId: r.business_id,
+  categoryId: r.category_id,
+  name: r.name,
+  description: r.description ?? '',
+  price: r.price,
+  imageUrl: r.image_url ?? '',
+  active: r.active,
+  inStock: r.in_stock,
+  position: r.position,
+  options: r.options ?? [],
+});
+const fromProduct = (p: Product) => ({
+  id: p.id,
+  business_id: p.businessId,
+  category_id: p.categoryId,
+  name: p.name,
+  description: p.description,
+  price: Math.round(p.price),
+  image_url: p.imageUrl,
+  active: p.active,
+  in_stock: p.inStock,
+  position: p.position,
+  options: p.options,
+});
+
+const toOrder = (r: Row): Order => ({
+  id: r.id,
+  businessId: r.business_id,
+  number: r.number,
+  trackingToken: r.tracking_token,
+  customerName: r.customer_name,
+  phone: r.phone,
+  fulfillment: r.fulfillment,
+  address: r.address,
+  zoneName: r.zone_name,
+  timeSlot: r.time_slot,
+  paymentMethod: r.payment_method,
+  notes: r.notes,
+  items: r.items,
+  subtotal: r.subtotal,
+  deliveryFee: r.delivery_fee,
+  total: r.total,
+  status: r.status,
+  paid: r.paid,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+});
+
+const toPayment = (r: Row): MembershipPayment => ({
+  id: r.id,
+  businessId: r.business_id,
+  amount: r.amount,
+  method: r.method,
+  days: r.days,
+  externalId: r.external_id,
+  note: r.note,
+  periodFrom: r.period_from,
+  periodTo: r.period_to,
+  createdAt: r.created_at,
+});
+
+const toPlan = (r: Row): Plan => ({ code: r.code, name: r.name, priceMonthly: r.price_monthly, description: r.description, features: r.features ?? [] });
+const toPlatform = (r: Row): PlatformSettings => ({
+  brandName: r.brand_name,
+  setupFee: r.setup_fee,
+  defaultGraceDays: r.default_grace_days,
+  periodDays: r.period_days,
+  adminWhatsapp: r.admin_whatsapp,
+  transferAlias: r.transfer_alias,
+});
+
+function check<T>(res: { data: T | null; error: { message: string } | null }): T {
+  if (res.error) throw new Error(res.error.message);
+  return res.data as T;
+}
+
+/** Comprime en el navegador a WebP (máx. 1200 px, ~100 KB) antes de subir. */
+export async function compressImage(file: Blob, maxSide = 1200, quality = 0.8): Promise<Blob> {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bmp.width * scale);
+  canvas.height = Math.round(bmp.height * scale);
+  canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('No se pudo comprimir.'))), 'image/webp', quality));
+}
+
+export function createSupabaseApi(url: string, anonKey: string): Api {
+  const sb: SupabaseClient = createClient(url, anonKey);
+
+  async function session(): Promise<Session | null> {
+    const { data } = await sb.auth.getSession();
+    const user = data.session?.user;
+    if (!user) return null;
+    const prof = check(await sb.from('profiles').select('*').eq('user_id', user.id).maybeSingle()) as Row | null;
+    if (!prof) return null;
+    return { userId: user.id, email: user.email ?? '', role: prof.role, businessId: prof.business_id };
+  }
+
+  async function callAdminUsers(body: Record<string, unknown>) {
+    const { data, error } = await sb.functions.invoke('admin-users', { body });
+    if (error) {
+      let msg = error.message;
+      try {
+        msg = (await (error as any).context.json()).error ?? msg;
+      } catch {
+        /* sin cuerpo */
+      }
+      throw new Error(msg);
+    }
+    return data;
+  }
+
+  return {
+    mode: 'supabase',
+
+    getSession: session,
+    async signIn(email, password) {
+      const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) throw new Error('Email o contraseña incorrectos.');
+      const s = await session();
+      if (!s) throw new Error('Tu usuario no tiene un comercio asignado.');
+      return s;
+    },
+    async signOut() {
+      await sb.auth.signOut();
+    },
+
+    async getPlatform() {
+      return toPlatform(check(await sb.from('platform_settings').select('*').eq('id', 1).single()));
+    },
+    async listPlans() {
+      return check(await sb.from('plans').select('*').order('price_monthly')).map(toPlan);
+    },
+    async getStore(slug) {
+      const data = check(await sb.rpc('get_public_store', { p_slug: slug })) as Row | null;
+      if (!data) return null;
+      const business = toBusiness(data.business);
+      return {
+        business,
+        state: data.state,
+        premium: data.premium,
+        categories: (data.categories as Row[]).map(toCategory),
+        products: (data.products as Row[]).map(toProduct),
+      };
+    },
+    async createOrder(slug, input) {
+      const data = check(await sb.rpc('create_order', { p_slug: slug, p_input: input })) as Row;
+      return { order: toOrder(data.order), premium: data.premium };
+    },
+    async trackOrder(token) {
+      const data = check(await sb.rpc('track_order', { p_token: token })) as Row | null;
+      if (!data) return null;
+      return { order: toOrder(data.order), businessName: data.business_name, businessSlug: data.business_slug, whatsapp: data.whatsapp, theme: { ...BASE_THEME, ...data.theme } };
+    },
+
+    async getBusiness(id) {
+      return toBusiness(check(await sb.from('businesses').select('*').eq('id', id).single()));
+    },
+    async updateBusiness(id, patch) {
+      const row: Row = {};
+      const map: Record<string, string> = { logoUrl: 'logo_url', coverUrl: 'cover_url' };
+      for (const [k, v] of Object.entries(patch)) row[map[k] ?? k] = v;
+      return toBusiness(check(await sb.from('businesses').update(row).eq('id', id).select('*').single()));
+    },
+    async listCategories(businessId) {
+      return check(await sb.from('categories').select('*').eq('business_id', businessId).order('position')).map(toCategory);
+    },
+    async saveCategory(c) {
+      return toCategory(check(await sb.from('categories').upsert(fromCategory(c)).select('*').single()));
+    },
+    async deleteCategory(id) {
+      check(await sb.from('categories').delete().eq('id', id));
+    },
+    async listProducts(businessId) {
+      return check(await sb.from('products').select('*').eq('business_id', businessId).order('position')).map(toProduct);
+    },
+    async saveProduct(p) {
+      return toProduct(check(await sb.from('products').upsert(fromProduct(p)).select('*').single()));
+    },
+    async deleteProduct(id) {
+      check(await sb.from('products').delete().eq('id', id));
+    },
+    async uploadImage(businessId, file) {
+      const path = `${businessId}/${crypto.randomUUID()}.webp`;
+      check(await sb.storage.from('images').upload(path, file, { contentType: 'image/webp', cacheControl: '31536000' }));
+      return sb.storage.from('images').getPublicUrl(path).data.publicUrl;
+    },
+    async listOrders(businessId, opts) {
+      let q = sb.from('orders').select('*').eq('business_id', businessId).order('created_at', { ascending: false }).limit(opts?.limit ?? 500);
+      if (opts?.from) q = q.gte('created_at', opts.from);
+      return check(await q).map(toOrder);
+    },
+    async updateOrder(id, patch) {
+      return toOrder(check(await sb.from('orders').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).select('*').single()));
+    },
+    subscribeOrders(businessId, onChange) {
+      const ch = sb
+        .channel(`orders-${businessId}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `business_id=eq.${businessId}` }, () => onChange())
+        .subscribe();
+      // Respaldo por si se corta la conexión en tiempo real.
+      const t = setInterval(onChange, 30000);
+      return () => {
+        clearInterval(t);
+        sb.removeChannel(ch);
+      };
+    },
+    async listMyPayments(businessId) {
+      return check(await sb.from('membership_payments').select('*').eq('business_id', businessId).order('created_at', { ascending: false })).map(toPayment);
+    },
+
+    async listBusinesses() {
+      const data = check(await sb.rpc('admin_list_businesses')) as Row[];
+      return data.map((r) => ({
+        business: toBusiness(r.business),
+        state: r.state,
+        daysLeft: r.days_left,
+        ordersThisMonth: r.orders_this_month,
+        lastPayment: r.last_payment ? toPayment(r.last_payment) : null,
+      }));
+    },
+    async createBusiness(input) {
+      const t = getTemplate(input.template);
+      const catalog = input.withSampleData
+        ? t.catalog.map((c) => ({ category: c.category, products: c.products.map((p) => ({ ...p, options: optionsFromTemplate(p.options) })) }))
+        : [];
+      const row = check(
+        await sb.rpc('admin_create_business', {
+          p: {
+            slug: input.slug,
+            name: input.name,
+            tagline: t.tagline,
+            template: t.key,
+            plan: input.plan,
+            whatsapp: input.whatsapp,
+            theme: { ...BASE_THEME, ...t.theme, ...input.theme },
+            settings: settingsFromTemplate(t.key),
+            owner_email: input.ownerEmail,
+            trial_days: input.trialDays,
+            catalog,
+          },
+        }),
+      ) as Row;
+      await callAdminUsers({ action: 'create_owner', businessId: row.id, email: input.ownerEmail, password: input.ownerPassword });
+      return toBusiness(row);
+    },
+    async duplicateBusiness(sourceId, name, slug, ownerEmail, ownerPassword) {
+      const row = check(await sb.rpc('admin_duplicate_business', { p_source: sourceId, p_name: name, p_slug: slug, p_owner_email: ownerEmail })) as Row;
+      await callAdminUsers({ action: 'create_owner', businessId: row.id, email: ownerEmail, password: ownerPassword });
+      return toBusiness(row);
+    },
+    async importCatalog(businessId, rows, replace) {
+      return check(await sb.rpc('admin_import_catalog', { p_business: businessId, p_rows: rows, p_replace: replace })) as number;
+    },
+    async adminUpdateBusiness(id, patch) {
+      return toBusiness(check(await sb.rpc('admin_update_business', { p_id: id, p_patch: patch })) as Row);
+    },
+    async setStatus(id, status) {
+      return toBusiness(check(await sb.rpc('admin_set_status', { p_id: id, p_status: status })) as Row);
+    },
+    async giveDays(id, days, note) {
+      return toBusiness(check(await sb.rpc('admin_give_days', { p_id: id, p_days: days, p_note: note })) as Row);
+    },
+    async registerPayment(id, p) {
+      return toPayment(check(await sb.rpc('admin_register_payment', { p_id: id, p_amount: p.amount, p_method: p.method, p_days: p.days, p_note: p.note })) as Row);
+    },
+    async listPayments(businessId) {
+      let q = sb.from('membership_payments').select('*').order('created_at', { ascending: false }).limit(500);
+      if (businessId) q = q.eq('business_id', businessId);
+      return check(await q).map(toPayment);
+    },
+    async listEvents(businessId) {
+      return check(await sb.from('business_events').select('*').eq('business_id', businessId).order('created_at', { ascending: false })).map(
+        (r: Row): BusinessEvent => ({ id: r.id, businessId: r.business_id, type: r.type, detail: r.detail, createdAt: r.created_at }),
+      );
+    },
+    async setOwnerPassword(businessId, password) {
+      await callAdminUsers({ action: 'set_password', businessId, password });
+    },
+    async updatePlan(plan) {
+      return toPlan(
+        check(await sb.from('plans').update({ name: plan.name, price_monthly: plan.priceMonthly, description: plan.description, features: plan.features }).eq('code', plan.code).select('*').single()),
+      );
+    },
+    async updatePlatform(s) {
+      return toPlatform(
+        check(
+          await sb
+            .from('platform_settings')
+            .update({ brand_name: s.brandName, setup_fee: s.setupFee, default_grace_days: s.defaultGraceDays, period_days: s.periodDays, admin_whatsapp: s.adminWhatsapp, transfer_alias: s.transferAlias })
+            .eq('id', 1)
+            .select('*')
+            .single(),
+        ),
+      );
+    },
+  };
+}

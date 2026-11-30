@@ -1,0 +1,23 @@
+# Respaldo semanal de toda la base. Queda como artefacto privado del repositorio (90 días).
+# Requiere el secret SUPABASE_DB_URL (cadena de conexión de Supabase > Project Settings > Database).
+name: Respaldo semanal
+on:
+  schedule: [{ cron: '23 6 * * 1' }]
+  workflow_dispatch:
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - name: pg_dump
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$DB_URL" ]; then echo "Sin SUPABASE_DB_URL configurado, nada que respaldar."; exit 0; fi
+          docker run --rm -e DB_URL postgres:17 sh -c 'pg_dump "$DB_URL" --no-owner --no-privileges --schema=public --schema=auth' | gzip > backup-$(date +%F).sql.gz
+          ls -lh backup-*.sql.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: respaldo-${{ github.run_id }}
+          path: backup-*.sql.gz
+          retention-days: 90
+          if-no-files-found: ignore

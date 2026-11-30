@@ -1,0 +1,75 @@
+// Contrato único de acceso a datos. Hay dos implementaciones:
+//  - local.ts: modo demo, todo en el navegador (localStorage). Sirve para probar sin cuentas.
+//  - supabase.ts: producción. Las reglas críticas (precios, vencimientos,
+//    permisos) corren en la base de datos.
+
+import type {
+  Business,
+  BusinessEvent,
+  BusinessSummary,
+  CatalogImportRow,
+  Category,
+  MembershipMethod,
+  MembershipPayment,
+  NewBusinessInput,
+  Order,
+  OrderInput,
+  OrderStatus,
+  Plan,
+  PlatformSettings,
+  Product,
+  PublicStore,
+  Session,
+  TrackedOrder,
+} from '../lib/types';
+
+export interface CreatedOrder {
+  order: Order;
+  premium: boolean;
+}
+
+export interface Api {
+  mode: 'demo' | 'supabase';
+
+  // Sesión
+  getSession(): Promise<Session | null>;
+  signIn(email: string, password: string): Promise<Session>;
+  signOut(): Promise<void>;
+
+  // Público
+  getPlatform(): Promise<PlatformSettings>;
+  listPlans(): Promise<Plan[]>;
+  getStore(slug: string): Promise<PublicStore | null>;
+  createOrder(slug: string, input: OrderInput): Promise<CreatedOrder>;
+  trackOrder(token: string): Promise<TrackedOrder | null>;
+
+  // Comercio (dueño o superadmin)
+  getBusiness(id: string): Promise<Business>;
+  updateBusiness(id: string, patch: Partial<Pick<Business, 'name' | 'tagline' | 'whatsapp' | 'address' | 'instagram' | 'logoUrl' | 'coverUrl' | 'theme' | 'settings'>>): Promise<Business>;
+  listCategories(businessId: string): Promise<Category[]>;
+  saveCategory(c: Category): Promise<Category>;
+  deleteCategory(id: string): Promise<void>;
+  listProducts(businessId: string): Promise<Product[]>;
+  saveProduct(p: Product): Promise<Product>;
+  deleteProduct(id: string): Promise<void>;
+  uploadImage(businessId: string, file: Blob): Promise<string>;
+  listOrders(businessId: string, opts?: { from?: string; limit?: number }): Promise<Order[]>;
+  updateOrder(id: string, patch: { status?: OrderStatus; paid?: boolean }): Promise<Order>;
+  subscribeOrders(businessId: string, onChange: () => void): () => void;
+  listMyPayments(businessId: string): Promise<MembershipPayment[]>;
+
+  // Superadmin
+  listBusinesses(): Promise<BusinessSummary[]>;
+  createBusiness(input: NewBusinessInput): Promise<Business>;
+  duplicateBusiness(sourceId: string, name: string, slug: string, ownerEmail: string, ownerPassword: string): Promise<Business>;
+  importCatalog(businessId: string, rows: CatalogImportRow[], replace: boolean): Promise<number>;
+  adminUpdateBusiness(id: string, patch: Partial<Pick<Business, 'slug' | 'plan' | 'graceDays' | 'adminNotes' | 'template'>>): Promise<Business>;
+  setStatus(id: string, status: Business['status']): Promise<Business>;
+  giveDays(id: string, days: number, note: string): Promise<Business>;
+  registerPayment(id: string, p: { amount: number; method: MembershipMethod; days: number; note: string }): Promise<MembershipPayment>;
+  listPayments(businessId?: string): Promise<MembershipPayment[]>;
+  listEvents(businessId: string): Promise<BusinessEvent[]>;
+  setOwnerPassword(businessId: string, password: string): Promise<void>;
+  updatePlan(plan: Plan): Promise<Plan>;
+  updatePlatform(s: PlatformSettings): Promise<PlatformSettings>;
+}

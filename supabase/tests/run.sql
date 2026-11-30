@@ -1,0 +1,194 @@
+-- Pruebas de las migraciones sobre un Postgres local (ver scripts/test-db.sh).
+-- Cubre las pruebas de cierre de Fase 1, 2, 4 y 5 del plan.
+\set ON_ERROR_STOP on
+\set QUIET on
+
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-00000000000a', 'admin@test.com'),
+  ('00000000-0000-0000-0000-00000000000b', 'a@test.com'),
+  ('00000000-0000-0000-0000-00000000000c', 'b@test.com');
+insert into public.profiles (user_id, email, role) values ('00000000-0000-0000-0000-00000000000a', 'admin@test.com', 'superadmin');
+
+-- Como superadmin: crear dos comercios desde plantilla
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+
+select id as biz_a from public.admin_create_business('{
+  "slug":"comercio-a","name":"Comercio A","plan":"premium","trial_days":10,
+  "settings":{"useHours":false,"closedOn":null,"delivery":{"enabled":true,"pickup":true,"fee":0,"minOrder":0,
+     "zones":[{"id":"z1","name":"Centro","fee":1500}]},
+     "paymentMethods":{"cash":true,"transfer":true,"mercadopago":false,"card":false},
+     "orderFields":{"notes":"optional","timeSlot":"optional"}},
+  "catalog":[{"category":"Pizzas","products":[{"name":"Muzza","price":9500,"options":[
+     {"id":"g1","name":"Tamaño","type":"single","required":true,"max":0,"choices":[{"id":"c1","name":"Grande","price":0},{"id":"c2","name":"Chica","price":-2500}]},
+     {"id":"g2","name":"Extras","type":"multi","required":false,"max":2,"choices":[{"id":"c3","name":"Jamón","price":1500},{"id":"c4","name":"Huevo","price":800},{"id":"c5","name":"Morrón","price":700}]}]}]}]
+}') \gset
+select id as biz_b from public.admin_create_business('{"slug":"comercio-b","name":"Comercio B","plan":"basic","trial_days":5,
+  "settings":{"useHours":false,"delivery":{"enabled":false,"pickup":true,"zones":[]},"paymentMethods":{"cash":true},"orderFields":{}},
+  "catalog":[{"category":"Varios","products":[{"name":"Cosa","price":100}]}]}') \gset
+
+reset role;
+insert into public.profiles (user_id, email, role, business_id) values
+  ('00000000-0000-0000-0000-00000000000b', 'a@test.com', 'owner', :'biz_a'),
+  ('00000000-0000-0000-0000-00000000000c', 'b@test.com', 'owner', :'biz_b');
+select id as prod_a from public.products where business_id = :'biz_a' \gset
+select id as prod_b from public.products where business_id = :'biz_b' \gset
+
+-- ---- Fase 1: un dueño no ve ni toca datos de otro comercio ----
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+do $$ begin
+  assert (select count(*) from public.businesses) = 1, 'A ve solo su comercio';
+  assert (select count(*) from public.products) = 1, 'A ve solo sus productos';
+  assert (select count(*) from public.orders) = 0, 'A no ve pedidos ajenos';
+end $$;
+update public.products set price = 1 where id = :'prod_b';
+do $$ begin
+  assert (select count(*) from public.products where price = 1) = 0, 'A no puede editar productos de B';
+end $$;
+\set ON_ERROR_STOP off
+\echo '-- se esperan 4 errores de permiso:'
+insert into public.products (business_id, name, price) values (:'biz_b', 'intruso', 1);
+update public.businesses set paid_until = '2099-01-01' where id = :'biz_a';
+select public.admin_give_days(:'biz_a', 30, 'yo mismo');
+select public.apply_membership_payment(:'biz_a', 0, 'other', 999, 'hack');
+\set ON_ERROR_STOP on
+update public.businesses set name = 'Comercio A editado' where id = :'biz_a';
+do $$ begin
+  assert (select name from public.businesses) = 'Comercio A editado', 'el dueño edita sus datos permitidos';
+  assert (select count(*) from public.membership_payments) = 0;
+end $$;
+
+-- ---- Fase 2: el total se recalcula en el servidor ----
+set role anon;
+reset request.jwt.claim.sub;
+select public.create_order('comercio-a', jsonb_build_object(
+  'customerName','Juan','phone','11 5555-1234','fulfillment','delivery','address','Calle 123','zoneId','z1',
+  'timeSlot','','paymentMethod','cash','notes','',
+  'total', 1, 'items', jsonb_build_array(jsonb_build_object('productId', :'prod_a', 'quantity', 2, 'choices', '["c2","c3"]'::jsonb, 'unitPrice', 1))
+)) as res \gset
+reset role;
+do $$
+declare o public.orders;
+begin
+  select * into o from public.orders where business_id = (select id from public.businesses where slug = 'comercio-a');
+  -- (9500 - 2500 + 1500) * 2 = 17000 + envío 1500 = 18500
+  assert o.subtotal = 17000, format('subtotal %s', o.subtotal);
+  assert o.total = 18500, format('total %s', o.total);
+  assert o.number = 1;
+  assert o.zone_name = 'Centro';
+end $$;
+
+set role anon;
+\set ON_ERROR_STOP off
+\echo '-- se esperan 6 errores de validación:'
+select public.create_order('comercio-a', jsonb_build_object('customerName','Juan','phone','1155551234','fulfillment','pickup','paymentMethod','cash',
+  'items', jsonb_build_array(jsonb_build_object('productId', :'prod_a', 'quantity', 1, 'choices', '[]'::jsonb))));
+select public.create_order('comercio-a', jsonb_build_object('customerName','Juan','phone','1155551234','fulfillment','pickup','paymentMethod','cash',
+  'items', jsonb_build_array(jsonb_build_object('productId', :'prod_a', 'quantity', 1, 'choices', '["c1","c3","c4","c5"]'::jsonb))));
+select public.create_order('comercio-a', jsonb_build_object('customerName','Juan','phone','1155551234','fulfillment','pickup','paymentMethod','cash',
+  'items', jsonb_build_array(jsonb_build_object('productId', :'prod_b', 'quantity', 1, 'choices', '[]'::jsonb))));
+select public.create_order('comercio-a', jsonb_build_object('customerName','Juan','phone','1155551234','fulfillment','pickup','paymentMethod','mercadopago',
+  'items', jsonb_build_array(jsonb_build_object('productId', :'prod_a', 'quantity', 1, 'choices', '["c1"]'::jsonb))));
+select public.create_order('comercio-a', jsonb_build_object('customerName','Juan','phone','1155551234','fulfillment','pickup','paymentMethod','cash',
+  'items', jsonb_build_array(jsonb_build_object('productId', :'prod_a', 'quantity', 1, 'choices', '["c1","inventada"]'::jsonb))));
+select public.create_order('comercio-b', jsonb_build_object('customerName','Ana','phone','1155550000','fulfillment','delivery','address','Calle 1','paymentMethod','cash',
+  'items', jsonb_build_array(jsonb_build_object('productId', :'prod_b', 'quantity', 1, 'choices', '[]'::jsonb))));
+\set ON_ERROR_STOP on
+
+-- Anti-spam: 3 por teléfono cada 2 minutos
+select public.create_order('comercio-a', jsonb_build_object('customerName','Juan','phone','1155551234','fulfillment','pickup','paymentMethod','cash',
+  'items', jsonb_build_array(jsonb_build_object('productId', :'prod_a', 'quantity', 1, 'choices', '["c1"]'::jsonb)))) is not null as ok2 \gset
+select public.create_order('comercio-a', jsonb_build_object('customerName','Juan','phone','1155551234','fulfillment','pickup','paymentMethod','cash',
+  'items', jsonb_build_array(jsonb_build_object('productId', :'prod_a', 'quantity', 1, 'choices', '["c1"]'::jsonb)))) is not null as ok3 \gset
+\set ON_ERROR_STOP off
+\echo '-- se espera 1 error anti-spam:'
+select public.create_order('comercio-a', jsonb_build_object('customerName','Juan','phone','1155551234','fulfillment','pickup','paymentMethod','cash',
+  'items', jsonb_build_array(jsonb_build_object('productId', :'prod_a', 'quantity', 1, 'choices', '["c1"]'::jsonb))));
+\set ON_ERROR_STOP on
+
+-- Seguimiento: Premium sí, Básico no
+reset role;
+select tracking_token as tok_a from public.orders where number = 1 and business_id = :'biz_a' \gset
+set role anon;
+do $$ begin
+  assert public.track_order(current_setting('t.tok', true)) is null, 'token vacío no devuelve nada';
+end $$;
+select (public.track_order(:'tok_a') -> 'order' ->> 'total')::int = 18500 as track_ok \gset
+\if :track_ok
+\else
+  \echo 'FALLA: seguimiento'
+  select 1/0;
+\endif
+
+-- ---- Fase 4: vencimiento, gracia, bloqueo y reactivación ----
+reset role;
+update public.businesses set paid_until = public.today_ar() - 3, courtesy = false where id = :'biz_b';
+do $$ begin
+  assert (public.get_public_store('comercio-b') ->> 'state') = 'grace', 'en gracia';
+  assert jsonb_array_length(public.get_public_store('comercio-b') -> 'products') = 1, 'en gracia la tienda sigue andando';
+end $$;
+update public.businesses set paid_until = public.today_ar() - 6 where id = :'biz_b';
+do $$ begin
+  assert (public.get_public_store('comercio-b') ->> 'state') = 'suspended', 'suspendido';
+  assert jsonb_array_length(public.get_public_store('comercio-b') -> 'products') = 0, 'suspendido no muestra productos';
+  assert (public.get_public_store('comercio-b') -> 'business' ->> 'owner_email') is null, 'no expone datos internos';
+end $$;
+set role anon;
+\set ON_ERROR_STOP off
+\echo '-- se espera 1 error tienda no disponible:'
+select public.create_order('comercio-b', jsonb_build_object('customerName','Ana','phone','1155550000','fulfillment','pickup','paymentMethod','cash',
+  'items', jsonb_build_array(jsonb_build_object('productId', :'prod_b', 'quantity', 1, 'choices', '[]'::jsonb))));
+\set ON_ERROR_STOP on
+
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select public.admin_register_payment(:'biz_b', 13000, 'transfer', 30, 'transferencia') is not null as paid \gset
+reset role;
+do $$ begin
+  assert (public.get_public_store('comercio-b') ->> 'state') = 'active', 'se reactiva solo al registrar el pago';
+  assert (select paid_until from public.businesses where slug = 'comercio-b') = public.today_ar() + 30, 'suspendido: cuenta desde hoy';
+end $$;
+
+-- Pago anticipado: se extiende desde el vencimiento anterior
+update public.businesses set paid_until = public.today_ar() + 10, courtesy = false where id = :'biz_a';
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select public.admin_register_payment(:'biz_a', 29000, 'transfer', 30, '') is not null as paid2 \gset
+reset role;
+do $$ begin
+  assert (select paid_until from public.businesses where slug = 'comercio-a') = public.today_ar() + 40, 'pagar antes no hace perder días';
+end $$;
+
+-- ---- Fase 5: un aviso repetido de Mercado Pago no extiende dos veces ----
+select public.apply_membership_payment(:'biz_a', 29000, 'mercadopago', 30, 'mp', 'MP-123') is not null as mp1 \gset
+select public.apply_membership_payment(:'biz_a', 29000, 'mercadopago', 30, 'mp', 'MP-123') is not null as mp2 \gset
+do $$ begin
+  assert (select paid_until from public.businesses where slug = 'comercio-a') = public.today_ar() + 70, 'idempotente';
+  assert (select count(*) from public.membership_payments where external_id = 'MP-123') = 1;
+end $$;
+
+-- Duplicar comercio (plantilla de cliente → nuevo cliente)
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select public.admin_duplicate_business(:'biz_a', 'Copia A', 'copia-a', 'c@test.com') is not null as dup \gset
+select jsonb_array_length(public.admin_list_businesses()) as n_biz \gset
+reset role;
+do $$ begin
+  assert (select count(*) from public.products p join public.businesses b on b.id = p.business_id where b.slug = 'copia-a') = 1, 'duplica catálogo';
+end $$;
+\echo 'comercios en el panel:' :n_biz
+
+-- Horarios
+do $$
+declare s jsonb := '{"useHours":true,"closedOn":null,"hours":{"0":{"open":true,"ranges":[{"from":"20:00","to":"01:00"}]},"1":{"open":false,"ranges":[]}}}';
+begin
+  -- 2026-11-29 es domingo; 2026-11-30 lunes
+  assert public.is_open_now(s, '2026-11-29 21:00 America/Argentina/Buenos_Aires'), 'domingo 21 h abierto';
+  assert public.is_open_now(s, '2026-11-30 00:30 America/Argentina/Buenos_Aires'), 'lunes 00:30 sigue abierto (cruza medianoche)';
+  assert not public.is_open_now(s, '2026-11-30 02:00 America/Argentina/Buenos_Aires'), 'lunes 2 h cerrado';
+  assert not public.is_open_now(s, '2026-11-29 19:00 America/Argentina/Buenos_Aires'), 'domingo 19 h cerrado';
+  assert not public.is_open_now(s || '{"closedOn":"2026-11-29"}', '2026-11-29 21:00 America/Argentina/Buenos_Aires'), 'cerrado hoy';
+end $$;
+
+\echo 'TODAS LAS PRUEBAS PASARON'

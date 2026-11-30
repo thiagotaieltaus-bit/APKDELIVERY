@@ -1,0 +1,274 @@
+// Tipos del dominio. Son los mismos para el modo demo (localStorage) y para Supabase.
+
+export type PlanCode = 'basic' | 'premium';
+
+/** Estado que fija el administrador a mano. */
+export type BusinessStatus = 'active' | 'suspended' | 'cancelled';
+
+/** Estado efectivo, calculado a partir de la fecha "pagado hasta". */
+export type AccessState = 'active' | 'courtesy' | 'grace' | 'suspended' | 'cancelled';
+
+export type FontKey = 'moderna' | 'clasica' | 'redondeada' | 'condensada';
+export type CardStyle = 'grid' | 'list';
+
+export interface Theme {
+  primary: string;
+  secondary: string;
+  font: FontKey;
+  cardStyle: CardStyle;
+}
+
+export interface TimeRange {
+  from: string; // "HH:MM"
+  to: string; // "HH:MM" (si es menor que from, cruza la medianoche)
+}
+
+export interface DayHours {
+  open: boolean;
+  ranges: TimeRange[];
+}
+
+export interface DeliveryZone {
+  id: string;
+  name: string;
+  fee: number;
+}
+
+export type FieldMode = 'off' | 'optional' | 'required';
+
+export type PaymentMethodKey = 'cash' | 'transfer' | 'mercadopago' | 'card';
+
+export type OrderStatus = 'new' | 'accepted' | 'preparing' | 'on_the_way' | 'delivered' | 'cancelled';
+
+export interface BusinessSettings {
+  /** Textos que cambian según el rubro. */
+  labels: {
+    catalog: string; // "Menú", "Catálogo", "Productos"
+    cta: string; // "Hacer pedido", "Comprar"
+  };
+  /** Horarios por día. Clave "0" = domingo ... "6" = sábado. */
+  hours: Record<string, DayHours>;
+  /** Fecha (YYYY-MM-DD) en la que el comercio cerró la tienda "por hoy". */
+  closedOn: string | null;
+  /** Si es false, la tienda acepta pedidos fuera de horario (para rubros sin horario). */
+  useHours: boolean;
+  delivery: {
+    enabled: boolean;
+    pickup: boolean;
+    fee: number; // costo fijo si no hay zonas
+    zones: DeliveryZone[];
+    minOrder: number;
+  };
+  paymentMethods: Record<PaymentMethodKey, boolean>;
+  transferAlias: string;
+  timeSlots: string[];
+  orderFields: {
+    notes: FieldMode;
+    timeSlot: FieldMode;
+  };
+  /** Mensajes de WhatsApp por estado (Premium). Variables: {nombre} {numero} {comercio} {seguimiento} {total} */
+  messages: Partial<Record<OrderStatus, string>>;
+}
+
+export interface Business {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string;
+  template: string;
+  plan: PlanCode;
+  status: BusinessStatus;
+  paidUntil: string; // YYYY-MM-DD
+  courtesy: boolean;
+  graceDays: number;
+  whatsapp: string;
+  address: string;
+  instagram: string;
+  logoUrl: string;
+  coverUrl: string;
+  theme: Theme;
+  settings: BusinessSettings;
+  ownerEmail: string;
+  adminNotes: string;
+  createdAt: string;
+}
+
+export interface OptionChoice {
+  id: string;
+  name: string;
+  price: number;
+}
+
+export interface OptionGroup {
+  id: string;
+  name: string;
+  type: 'single' | 'multi';
+  required: boolean;
+  max: number; // 0 = sin límite (solo multi)
+  choices: OptionChoice[];
+}
+
+export interface Category {
+  id: string;
+  businessId: string;
+  name: string;
+  position: number;
+  active: boolean;
+}
+
+export interface Product {
+  id: string;
+  businessId: string;
+  categoryId: string | null;
+  name: string;
+  description: string;
+  price: number;
+  imageUrl: string;
+  active: boolean;
+  inStock: boolean;
+  position: number;
+  options: OptionGroup[];
+}
+
+export interface OrderItemInput {
+  productId: string;
+  quantity: number;
+  choices: string[]; // ids de OptionChoice
+  note?: string;
+}
+
+export interface OrderItem {
+  productId: string;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  choices: { group: string; name: string; price: number }[];
+  lineTotal: number;
+  note: string;
+}
+
+export interface OrderInput {
+  customerName: string;
+  phone: string;
+  fulfillment: 'delivery' | 'pickup';
+  address: string;
+  zoneId: string;
+  timeSlot: string;
+  paymentMethod: PaymentMethodKey;
+  notes: string;
+  items: OrderItemInput[];
+}
+
+export interface Order {
+  id: string;
+  businessId: string;
+  number: number;
+  trackingToken: string;
+  customerName: string;
+  phone: string;
+  fulfillment: 'delivery' | 'pickup';
+  address: string;
+  zoneName: string;
+  timeSlot: string;
+  paymentMethod: PaymentMethodKey;
+  notes: string;
+  items: OrderItem[];
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  status: OrderStatus;
+  paid: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Plan {
+  code: PlanCode;
+  name: string;
+  priceMonthly: number;
+  description: string;
+  features: string[];
+}
+
+export interface PlatformSettings {
+  brandName: string;
+  setupFee: number;
+  defaultGraceDays: number;
+  periodDays: number;
+  adminWhatsapp: string;
+  transferAlias: string;
+}
+
+export type MembershipMethod = 'transfer' | 'mercadopago' | 'cash' | 'other';
+
+export interface MembershipPayment {
+  id: string;
+  businessId: string;
+  amount: number;
+  method: MembershipMethod;
+  days: number;
+  externalId: string | null;
+  note: string;
+  periodFrom: string;
+  periodTo: string;
+  createdAt: string;
+}
+
+export interface BusinessEvent {
+  id: string;
+  businessId: string;
+  type: string;
+  detail: string;
+  createdAt: string;
+}
+
+export interface BusinessSummary {
+  business: Business;
+  state: AccessState;
+  daysLeft: number;
+  ordersThisMonth: number;
+  lastPayment: MembershipPayment | null;
+}
+
+export interface Session {
+  userId: string;
+  email: string;
+  role: 'superadmin' | 'owner';
+  businessId: string | null;
+}
+
+export interface PublicStore {
+  business: Business;
+  state: AccessState;
+  categories: Category[];
+  products: Product[];
+  premium: boolean;
+}
+
+export interface TrackedOrder {
+  order: Order;
+  businessName: string;
+  businessSlug: string;
+  whatsapp: string;
+  theme: Theme;
+}
+
+export interface NewBusinessInput {
+  template: string;
+  name: string;
+  slug: string;
+  plan: PlanCode;
+  whatsapp: string;
+  theme?: Partial<Theme>;
+  trialDays: number;
+  ownerEmail: string;
+  ownerPassword: string;
+  withSampleData: boolean;
+}
+
+export interface CatalogImportRow {
+  category: string;
+  name: string;
+  description: string;
+  price: number;
+}
