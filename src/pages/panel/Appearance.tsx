@@ -1,7 +1,8 @@
+import { ImageIcon, LayoutGrid, Palette, Save, Type } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../../api';
 import { PageHead } from '../../components/Layout';
-import { Field, ImageInput, useToast } from '../../components/ui';
+import { Button, Field, ImageInput, Segmented, useToast } from '../../components/ui';
 import type { FontKey, Theme } from '../../lib/types';
 import { FONTS } from '../store/theme';
 import { usePanel } from './Panel';
@@ -44,19 +45,20 @@ export default function Appearance() {
       <PageHead title="Apariencia" sub="Un solo diseño, adaptado a tu marca. No hace falta tocar código." />
       <div className="row" style={{ alignItems: 'flex-start', gap: '1.5rem' }}>
         <div className="stack grow" style={{ minWidth: 280, maxWidth: 520 }}>
-          <section className="card stack">
+          <section className="card stack anim-in">
+            <Head icon={<ImageIcon />} tone="blue" title="Imágenes" />
             <ImageInput businessId={b.id} label="Logo (cuadrado)" value={logo} onChange={setLogo} maxSide={400} />
-            <ImageInput businessId={b.id} label="Portada (horizontal)" value={cover} onChange={setCover} maxSide={1600} />
+            <ImageInput businessId={b.id} label="Portada (horizontal)" value={cover} onChange={setCover} maxSide={1600} wide />
           </section>
-          <section className="card stack">
-            <h3>Colores</h3>
+          <section className="card stack anim-in">
+            <Head icon={<Palette />} tone="violet" title="Colores" />
             <div className="row">
               {PALETTES.map((p) => (
                 <button
                   key={p.name}
-                  className="swatch"
+                  className={`swatch ${theme.primary === p.primary && theme.secondary === p.secondary ? 'on' : ''}`}
                   title={p.name}
-                  style={{ background: `linear-gradient(135deg, ${p.primary} 50%, ${p.secondary} 50%)`, outline: theme.primary === p.primary && theme.secondary === p.secondary ? '3px solid var(--accent)' : 'none' }}
+                  style={{ background: `linear-gradient(135deg, ${p.primary} 50%, ${p.secondary} 50%)` }}
                   onClick={() => setTheme({ ...theme, primary: p.primary, secondary: p.secondary })}
                 />
               ))}
@@ -70,7 +72,8 @@ export default function Appearance() {
               </label>
             </div>
           </section>
-          <section className="card stack">
+          <section className="card stack anim-in">
+            <Head icon={<Type />} tone="orange" title="Tipografía y estilo" />
             <Field label="Tipografía">
               <select className="input" value={theme.font} onChange={(e) => setTheme({ ...theme, font: e.target.value as FontKey })}>
                 {(Object.keys(FONTS) as FontKey[]).map((k) => (
@@ -81,22 +84,38 @@ export default function Appearance() {
               </select>
             </Field>
             <div style={{ fontFamily: FONTS[theme.font].css, fontSize: '1.3rem', fontWeight: 700 }}>{b.name}</div>
-            <Field label="Estilo de productos">
-              <select className="input" value={theme.cardStyle} onChange={(e) => setTheme({ ...theme, cardStyle: e.target.value as Theme['cardStyle'] })}>
-                <option value="grid">Tarjetas con foto grande</option>
-                <option value="list">Lista compacta</option>
-              </select>
-            </Field>
+            <div className="field">
+              <span>Estilo de productos</span>
+              <Segmented
+                value={theme.cardStyle}
+                onChange={(v: Theme['cardStyle']) => setTheme({ ...theme, cardStyle: v })}
+                options={[
+                  { value: 'grid', label: <><LayoutGrid /> Tarjetas</> },
+                  { value: 'list', label: 'Lista compacta' },
+                ]}
+              />
+            </div>
           </section>
-          <button className="btn primary" onClick={save} disabled={busy}>
-            {busy ? 'Guardando…' : 'Guardar apariencia'}
-          </button>
+          <Button variant="primary" size="lg" onClick={save} loading={busy}>
+            {!busy && <Save className="i-pop" />} {busy ? 'Guardando…' : 'Guardar apariencia'}
+          </Button>
         </div>
         <div className="stack" style={{ alignItems: 'center' }}>
           <span className="muted small">Vista previa (se actualiza al guardar)</span>
-          <iframe key={frameKey} title="Vista previa de la tienda" className="preview-frame" src={`/${b.slug}`} />
+          <div className="phone-frame">
+            <iframe key={frameKey} title="Vista previa de la tienda" src={`/${b.slug}`} />
+          </div>
         </div>
       </div>
     </>
+  );
+}
+
+function Head({ icon, tone, title }: { icon: React.ReactNode; tone: string; title: string }) {
+  return (
+    <div className="card-title">
+      <div className={`icon-tile sm tone-${tone}`}>{icon}</div>
+      <h3 style={{ margin: 0 }}>{title}</h3>
+    </div>
   );
 }

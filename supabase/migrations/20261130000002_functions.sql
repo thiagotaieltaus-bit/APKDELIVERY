@@ -220,9 +220,9 @@ declare
 begin
   perform public.require_superadmin();
   if exists (select 1 from public.businesses where slug = p ->> 'slug') then perform public.err('Ese link ya está en uso.'); end if;
-  insert into public.businesses (slug, name, tagline, template, plan, whatsapp, theme, settings, owner_email, paid_until, courtesy, grace_days)
+  insert into public.businesses (slug, name, tagline, template, plan, whatsapp, cover_url, theme, settings, owner_email, paid_until, courtesy, grace_days)
   values (p ->> 'slug', p ->> 'name', coalesce(p ->> 'tagline', ''), coalesce(p ->> 'template', 'generico'),
-          coalesce(p ->> 'plan', 'basic'), coalesce(p ->> 'whatsapp', ''), coalesce(p -> 'theme', '{}'), coalesce(p -> 'settings', '{}'),
+          coalesce(p ->> 'plan', 'basic'), coalesce(p ->> 'whatsapp', ''), coalesce(p ->> 'cover_url', ''), coalesce(p -> 'theme', '{}'), coalesce(p -> 'settings', '{}'),
           coalesce(p ->> 'owner_email', ''), public.today_ar() + v_trial, v_trial > 0,
           (select default_grace_days from public.platform_settings where id = 1))
   returning * into b;
@@ -232,8 +232,9 @@ begin
     v_ci := v_ci + 1;
     v_pi := 0;
     for prod in select * from jsonb_array_elements(coalesce(cat -> 'products', '[]')) loop
-      insert into public.products (business_id, category_id, name, description, price, options, position)
-      values (b.id, v_cat, prod ->> 'name', coalesce(prod ->> 'description', ''), (prod ->> 'price')::int, coalesce(prod -> 'options', '[]'), v_pi);
+      insert into public.products (business_id, category_id, name, description, price, image_url, options, position)
+      values (b.id, v_cat, prod ->> 'name', coalesce(prod ->> 'description', ''), (prod ->> 'price')::int, coalesce(prod ->> 'image_url', ''),
+              coalesce(prod -> 'options', '[]'), v_pi);
       v_pi := v_pi + 1;
     end loop;
   end loop;

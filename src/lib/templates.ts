@@ -20,7 +20,9 @@ export interface BusinessTemplate {
   theme: Theme;
   settings: Partial<BusinessSettings>;
   tagline: string;
-  catalog: { category: string; products: { name: string; description: string; price: number; options?: TemplateOption[] }[] }[];
+  /** Portada de ejemplo (public/demo). */
+  cover: string;
+  catalog: { category: string; products: { name: string; description: string; price: number; image?: string; options?: TemplateOption[] }[] }[];
 }
 
 const allDays = (ranges: DayHours['ranges'], closed: number[] = []): Record<string, DayHours> =>
@@ -46,6 +48,7 @@ export const BASE_THEME: Theme = { primary: '#2563eb', secondary: '#0f172a', fon
 export const TEMPLATES: BusinessTemplate[] = [
   {
     key: 'generico',
+    cover: '/demo/portada-generica.svg',
     name: 'Genérico',
     description: 'Base neutra para cualquier rubro. Se adapta con textos, colores y opciones.',
     theme: BASE_THEME,
@@ -55,9 +58,11 @@ export const TEMPLATES: BusinessTemplate[] = [
       {
         category: 'Destacados',
         products: [
-          { name: 'Producto de ejemplo', description: 'Descripción breve del producto.', price: 10000 },
+          { name: 'Producto de ejemplo',
+            image: '/demo/producto-caja.svg', description: 'Descripción breve del producto.', price: 10000 },
           {
             name: 'Producto con variantes',
+            image: '/demo/producto-bolsa.svg',
             description: 'Muestra cómo funcionan las variantes y los adicionales.',
             price: 15000,
             options: [
@@ -67,11 +72,13 @@ export const TEMPLATES: BusinessTemplate[] = [
           },
         ],
       },
-      { category: 'Otros', products: [{ name: 'Otro producto', description: '', price: 5000 }] },
+      { category: 'Otros', products: [{ name: 'Otro producto',
+            image: '/demo/producto-regalo.svg', description: '', price: 5000 }] },
     ],
   },
   {
     key: 'gastronomia',
+    cover: '/demo/portada-gastronomia.svg',
     name: 'Gastronomía',
     description: 'Pizzerías, hamburgueserías, rotiserías, cafeterías. Tamaños, extras, delivery por zonas.',
     theme: { primary: '#dc2626', secondary: '#1c1917', font: 'redondeada', cardStyle: 'grid' },
@@ -97,6 +104,7 @@ export const TEMPLATES: BusinessTemplate[] = [
         products: [
           {
             name: 'Muzzarella',
+            image: '/demo/pizza-muzzarella.svg',
             description: 'Salsa de tomate, muzzarella y aceitunas.',
             price: 9500,
             options: [
@@ -106,6 +114,7 @@ export const TEMPLATES: BusinessTemplate[] = [
           },
           {
             name: 'Napolitana',
+            image: '/demo/pizza-napolitana.svg',
             description: 'Muzzarella, tomate en rodajas, ajo y perejil.',
             price: 11000,
             options: [{ name: 'Tamaño', type: 'single', required: true, choices: [{ name: 'Grande', price: 0 }, { name: 'Chica', price: -2500 }] }],
@@ -117,6 +126,7 @@ export const TEMPLATES: BusinessTemplate[] = [
         products: [
           {
             name: 'Clásica',
+            image: '/demo/hamburguesa.svg',
             description: 'Medallón de carne, lechuga, tomate y aderezos. Con papas.',
             price: 8900,
             options: [
@@ -129,14 +139,17 @@ export const TEMPLATES: BusinessTemplate[] = [
       {
         category: 'Bebidas',
         products: [
-          { name: 'Gaseosa 1,5 L', description: 'Línea Coca-Cola.', price: 3500 },
-          { name: 'Agua sin gas 500 ml', description: '', price: 1500 },
+          { name: 'Gaseosa 1,5 L',
+            image: '/demo/gaseosa.svg', description: 'Línea Coca-Cola.', price: 3500 },
+          { name: 'Agua sin gas 500 ml',
+            image: '/demo/agua.svg', description: '', price: 1500 },
         ],
       },
     ],
   },
   {
     key: 'indumentaria',
+    cover: '/demo/portada-indumentaria.svg',
     name: 'Indumentaria',
     description: 'Ropa, calzado y accesorios. Talles y colores, envío a domicilio o retiro.',
     theme: { primary: '#111827', secondary: '#be185d', font: 'condensada', cardStyle: 'grid' },
@@ -156,6 +169,7 @@ export const TEMPLATES: BusinessTemplate[] = [
         products: [
           {
             name: 'Remera básica',
+            image: '/demo/remera.svg',
             description: 'Algodón peinado 24/1.',
             price: 14000,
             options: [
@@ -170,6 +184,7 @@ export const TEMPLATES: BusinessTemplate[] = [
         products: [
           {
             name: 'Buzo canguro',
+            image: '/demo/buzo.svg',
             description: 'Frisa invisible, capucha y bolsillo.',
             price: 32000,
             options: [{ name: 'Talle', type: 'single', required: true, choices: ['S', 'M', 'L', 'XL', 'XXL'].map((t) => ({ name: t, price: 0 })) }],
@@ -180,6 +195,7 @@ export const TEMPLATES: BusinessTemplate[] = [
   },
   {
     key: 'servicios',
+    cover: '/demo/portada-comercio.svg',
     name: 'Comercio general',
     description: 'Almacenes, dietéticas, kioscos, regalerías. Lista compacta y pedido mínimo.',
     theme: { primary: '#15803d', secondary: '#14532d', font: 'moderna', cardStyle: 'list' },
@@ -193,8 +209,10 @@ export const TEMPLATES: BusinessTemplate[] = [
       {
         category: 'Almacén',
         products: [
-          { name: 'Yerba 1 kg', description: '', price: 4800 },
-          { name: 'Aceite girasol 1,5 L', description: '', price: 3900 },
+          { name: 'Yerba 1 kg',
+            image: '/demo/yerba.svg', description: '', price: 4800 },
+          { name: 'Aceite girasol 1,5 L',
+            image: '/demo/aceite.svg', description: '', price: 3900 },
         ],
       },
       {
@@ -202,6 +220,7 @@ export const TEMPLATES: BusinessTemplate[] = [
         products: [
           {
             name: 'Mix de frutos secos',
+            image: '/demo/frutos-secos.svg',
             description: 'Nueces, almendras, pasas.',
             price: 3500,
             options: [{ name: 'Peso', type: 'single', required: true, choices: [{ name: '250 g', price: 0 }, { name: '500 g', price: 3200 }, { name: '1 kg', price: 9500 }] }],

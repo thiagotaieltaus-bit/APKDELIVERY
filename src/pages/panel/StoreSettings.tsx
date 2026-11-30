@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { Clock, CreditCard, DoorClosed, DoorOpen, MessageCircle, Plus, Save, Store as StoreIcon, Truck, X } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { api } from '../../api';
 import { PageHead } from '../../components/Layout';
-import { Field, useToast } from '../../components/ui';
+import { Button, Field, Switch, useToast } from '../../components/ui';
 import { DAY_NAMES, DEFAULT_MESSAGES, PAYMENT_LABEL, isOpenNow, orderStatusLabel, todayISO, uid } from '../../lib/domain';
 import type { BusinessSettings, FieldMode, OrderStatus, PaymentMethodKey } from '../../lib/types';
 import { usePanel } from './Panel';
@@ -46,17 +47,23 @@ export default function StoreSettings() {
   return (
     <>
       <PageHead
-        title="Mi tienda"
-        sub={isOpenNow(b.settings) ? 'Ahora: abierta' : 'Ahora: cerrada'}
+        title="Configuración"
+        sub={
+          <span className="row">
+            {isOpenNow(b.settings) ? <span className="badge ok"><span className="dot live" /> Abierta ahora</span> : <span className="badge bad"><span className="dot" /> Cerrada ahora</span>}
+            Datos, horarios, envíos y cobros de tu tienda.
+          </span>
+        }
         actions={
-          <button className={`btn ${closedToday ? 'primary' : 'danger'}`} onClick={toggleClosed}>
+          <Button variant={closedToday ? 'primary' : 'danger'} onClick={toggleClosed}>
+            {closedToday ? <DoorOpen className="i-pop" /> : <DoorClosed className="i-pop" />}
             {closedToday ? 'Volver a abrir hoy' : 'Cerrar la tienda hoy'}
-          </button>
+          </Button>
         }
       />
       <div className="stack" style={{ maxWidth: 760 }}>
-        <section className="card stack">
-          <h2>Datos del comercio</h2>
+        <section className="card stack anim-in">
+          <SectionHead icon={<StoreIcon />} tone="blue" title="Datos del comercio" />
           <div className="grid2">
             <Field label="Nombre">
               <input className="input" value={info.name} onChange={(e) => setInfo({ ...info, name: e.target.value })} />
@@ -86,23 +93,17 @@ export default function StoreSettings() {
           </div>
         </section>
 
-        <section className="card stack">
-          <div className="spread">
-            <h2 style={{ margin: 0 }}>Horarios</h2>
-            <label className="check">
-              <input type="checkbox" checked={s.useHours} onChange={(e) => setS({ ...s, useHours: e.target.checked })} /> Usar horarios
-            </label>
-          </div>
+        <section className="card stack anim-in" style={{ '--i': 1 } as React.CSSProperties}>
+          <SectionHead icon={<Clock />} tone="violet" title="Horarios" action={<Switch checked={s.useHours} onChange={(v) => setS({ ...s, useHours: v })} label="Usar horarios" />} />
           {!s.useHours && <p className="muted small">La tienda acepta pedidos a cualquier hora.</p>}
           {s.useHours &&
             [1, 2, 3, 4, 5, 6, 0].map((d) => {
               const day = s.hours[String(d)] ?? { open: false, ranges: [] };
               return (
-                <div key={d} className="row" style={{ alignItems: 'flex-start' }}>
-                  <label className="check" style={{ width: 130 }}>
-                    <input type="checkbox" checked={day.open} onChange={(e) => setDay(d, { open: e.target.checked, ranges: e.target.checked && !day.ranges.length ? [{ from: '09:00', to: '18:00' }] : day.ranges })} />
-                    {DAY_NAMES[d]}
-                  </label>
+                <div key={d} className="row" style={{ alignItems: 'flex-start', padding: '0.35rem 0', borderTop: '1px solid #f0f2f6' }}>
+                  <div style={{ width: 150, paddingTop: 8 }}>
+                    <Switch checked={day.open} onChange={(v) => setDay(d, { open: v, ranges: v && !day.ranges.length ? [{ from: '09:00', to: '18:00' }] : day.ranges })} label={<span className="strong small">{DAY_NAMES[d]}</span>} />
+                  </div>
                   {day.open ? (
                     <div className="stack" style={{ gap: 6 }}>
                       {day.ranges.map((r, i) => (
@@ -110,19 +111,19 @@ export default function StoreSettings() {
                           <input className="input" type="time" style={{ width: 120 }} value={r.from} onChange={(e) => setDay(d, { ranges: day.ranges.map((x, j) => (j === i ? { ...x, from: e.target.value } : x)) })} />
                           a
                           <input className="input" type="time" style={{ width: 120 }} value={r.to} onChange={(e) => setDay(d, { ranges: day.ranges.map((x, j) => (j === i ? { ...x, to: e.target.value } : x)) })} />
-                          <button className="btn sm ghost" onClick={() => setDay(d, { ranges: day.ranges.filter((_, j) => j !== i) })} aria-label="Quitar franja">
-                            ✕
-                          </button>
+                          <Button size="sm" variant="ghost" iconOnly onClick={() => setDay(d, { ranges: day.ranges.filter((_, j) => j !== i) })} aria-label="Quitar franja">
+                            <X />
+                          </Button>
                         </div>
                       ))}
                       {day.ranges.length < 3 && (
-                        <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setDay(d, { ranges: [...day.ranges, { from: '19:00', to: '23:00' }] })}>
-                          + Franja
-                        </button>
+                        <Button size="sm" variant="soft" style={{ alignSelf: 'flex-start' }} onClick={() => setDay(d, { ranges: [...day.ranges, { from: '19:00', to: '23:00' }] })}>
+                          <Plus /> Franja
+                        </Button>
                       )}
                     </div>
                   ) : (
-                    <span className="muted" style={{ paddingTop: 2 }}>
+                    <span className="muted small" style={{ paddingTop: 10 }}>
                       Cerrado
                     </span>
                   )}
@@ -136,15 +137,11 @@ export default function StoreSettings() {
           )}
         </section>
 
-        <section className="card stack">
-          <h2>Entrega</h2>
-          <div className="row">
-            <label className="check">
-              <input type="checkbox" checked={s.delivery.enabled} onChange={(e) => setS({ ...s, delivery: { ...s.delivery, enabled: e.target.checked } })} /> Hago envíos
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={s.delivery.pickup} onChange={(e) => setS({ ...s, delivery: { ...s.delivery, pickup: e.target.checked } })} /> Retiro en el local
-            </label>
+        <section className="card stack anim-in" style={{ '--i': 2 } as React.CSSProperties}>
+          <SectionHead icon={<Truck />} tone="orange" title="Entrega" />
+          <div className="row" style={{ gap: '1.5rem' }}>
+            <Switch checked={s.delivery.enabled} onChange={(v) => setS({ ...s, delivery: { ...s.delivery, enabled: v } })} label="Hago envíos" />
+            <Switch checked={s.delivery.pickup} onChange={(v) => setS({ ...s, delivery: { ...s.delivery, pickup: v } })} label="Retiro en el local" />
           </div>
           {s.delivery.enabled && (
             <>
@@ -169,26 +166,24 @@ export default function StoreSettings() {
                       value={z.fee}
                       onChange={(e) => setS({ ...s, delivery: { ...s.delivery, zones: s.delivery.zones.map((x) => (x.id === z.id ? { ...x, fee: Number(e.target.value.replace(/\D/g, '')) || 0 } : x)) } })}
                     />
-                    <button className="btn sm ghost" onClick={() => setS({ ...s, delivery: { ...s.delivery, zones: s.delivery.zones.filter((x) => x.id !== z.id) } })} aria-label="Quitar zona">
-                      ✕
-                    </button>
+                    <Button size="sm" variant="ghost" iconOnly onClick={() => setS({ ...s, delivery: { ...s.delivery, zones: s.delivery.zones.filter((x) => x.id !== z.id) } })} aria-label="Quitar zona">
+                      <X />
+                    </Button>
                   </div>
                 ))}
-                <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setS({ ...s, delivery: { ...s.delivery, zones: [...s.delivery.zones, { id: uid(), name: '', fee: 0 }] } })}>
-                  + Zona
-                </button>
+                <Button size="sm" variant="soft" style={{ alignSelf: 'flex-start' }} onClick={() => setS({ ...s, delivery: { ...s.delivery, zones: [...s.delivery.zones, { id: uid(), name: '', fee: 0 }] } })}>
+                  <Plus /> Zona
+                </Button>
               </div>
             </>
           )}
         </section>
 
-        <section className="card stack">
-          <h2>Cobro y datos del pedido</h2>
-          <div className="row">
+        <section className="card stack anim-in" style={{ '--i': 3 } as React.CSSProperties}>
+          <SectionHead icon={<CreditCard />} tone="green" title="Cobro y datos del pedido" />
+          <div className="row" style={{ gap: '1.25rem' }}>
             {(Object.keys(PAYMENT_LABEL) as PaymentMethodKey[]).map((k) => (
-              <label key={k} className="check">
-                <input type="checkbox" checked={s.paymentMethods[k]} onChange={(e) => setS({ ...s, paymentMethods: { ...s.paymentMethods, [k]: e.target.checked } })} /> {PAYMENT_LABEL[k]}
-              </label>
+              <Switch key={k} checked={s.paymentMethods[k]} onChange={(v) => setS({ ...s, paymentMethods: { ...s.paymentMethods, [k]: v } })} label={PAYMENT_LABEL[k]} />
             ))}
           </div>
           {s.paymentMethods.transfer && (
@@ -218,8 +213,8 @@ export default function StoreSettings() {
         </section>
 
         {premium && (
-          <section className="card stack">
-            <h2>Mensajes de aviso por WhatsApp</h2>
+          <section className="card stack anim-in" style={{ '--i': 4 } as React.CSSProperties}>
+            <SectionHead icon={<MessageCircle />} tone="teal" title="Mensajes de aviso por WhatsApp" />
             <p className="muted small" style={{ margin: 0 }}>
               Se usan en el panel de pedidos al cambiar de estado. Podés usar {'{nombre}'}, {'{numero}'}, {'{comercio}'}, {'{total}'} y {'{seguimiento}'}.
             </p>
@@ -232,9 +227,9 @@ export default function StoreSettings() {
         )}
 
         <div style={{ position: 'sticky', bottom: 12 }}>
-          <button className="btn primary block" style={{ minHeight: 48 }} disabled={busy} onClick={() => save()}>
-            {busy ? 'Guardando…' : 'Guardar cambios'}
-          </button>
+          <Button variant="primary" size="lg" block loading={busy} onClick={() => save()} style={{ boxShadow: '0 12px 28px -10px rgb(37 99 235 / .6)' }}>
+            {!busy && <Save className="i-pop" />} {busy ? 'Guardando…' : 'Guardar cambios'}
+          </Button>
         </div>
       </div>
     </>
@@ -250,5 +245,17 @@ function ModeSelect({ label, value, onChange }: { label: string; value: FieldMod
         <option value="required">Obligatorio</option>
       </select>
     </Field>
+  );
+}
+
+function SectionHead({ icon, tone, title, action }: { icon: ReactNode; tone: string; title: string; action?: ReactNode }) {
+  return (
+    <div className="spread">
+      <div className="card-title">
+        <div className={`icon-tile sm tone-${tone}`}>{icon}</div>
+        <h2 style={{ margin: 0 }}>{title}</h2>
+      </div>
+      {action}
+    </div>
   );
 }

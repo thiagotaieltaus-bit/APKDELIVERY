@@ -1,68 +1,108 @@
+import { CalendarDays, CircleDollarSign, Receipt, TrendingUp } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api';
 import { PageHead } from '../../components/Layout';
-import { Spinner, formatDate, useAsync } from '../../components/ui';
-import { money } from '../../lib/domain';
+import { EmptyState, PageSkeleton, Segmented, Thumb, formatDate, useAsync } from '../../components/ui';
+import { money, todayISO } from '../../lib/domain';
+import { RevenueChart } from './Dashboard';
 
 const METHOD: Record<string, string> = { transfer: 'Transferencia', mercadopago: 'Mercado Pago', cash: 'Efectivo', other: 'Otro' };
+const METHOD_TONE: Record<string, string> = { transfer: 'info', mercadopago: 'violet', cash: 'ok', other: '' };
 
 export default function Payments() {
   const { data } = useAsync(() => Promise.all([api.listPayments(), api.listBusinesses()]), []);
-  if (!data) return <Spinner />;
+  const [method, setMethod] = useState('all');
+  if (!data) return <PageSkeleton rows={5} />;
   const [payments, list] = data;
-  const names = new Map(list.map((s) => [s.business.id, s.business.name]));
-  const byMonth = new Map<string, number>();
-  payments.forEach((p) => byMonth.set(p.createdAt.slice(0, 7), (byMonth.get(p.createdAt.slice(0, 7)) ?? 0) + p.amount));
-  const months = [...byMonth.entries()].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 6);
+  const biz = new Map(list.map((s) => [s.business.id, s.business]));
+  const month = todayISO().slice(0, 7);
+  const prevDate = new Date();
+  prevDate.setDate(1);
+  prevDate.setMonth(prevDate.getMonth() - 1);
+  const prev = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+  const sum = (m: string) => payments.filter((p) => p.createdAt.slice(0, 7) === m).reduce((s, p) => s + p.amount, 0);
+  const total = payments.reduce((s, p) => s + p.amount, 0);
+  const shown = payments.filter((p) => method === 'all' || p.method === method);
 
   return (
     <>
-      <PageHead title="Cobros" sub="Cuotas cobradas a tus clientes" />
+      <PageHead title="Cobros" sub="Las cuotas que te pagaron tus clientes." />
       <div className="kpis">
-        {months.map(([m, v]) => (
-          <div key={m} className="kpi">
-            <div className="label">{new Date(m + '-15').toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })}</div>
-            <div className="value">{money(v)}</div>
+        {[
+          { icon: <CircleDollarSign />, tone: 'green', label: 'Cobrado este mes', value: money(sum(month)) },
+          { icon: <CalendarDays />, tone: 'blue', label: 'Mes anterior', value: money(sum(prev)) },
+          { icon: <TrendingUp />, tone: 'violet', label: 'Total histórico', value: money(total) },
+          { icon: <Receipt />, tone: 'orange', label: 'Pagos registrados', value: String(payments.length) },
+        ].map((k, i) => (
+          <div key={k.label} className="kpi anim-in" style={{ '--i': i } as React.CSSProperties}>
+            <div className={`icon-tile tone-${k.tone}`}>{k.icon}</div>
+            <div>
+              <div className="label">{k.label}</div>
+              <div className="value">{k.value}</div>
+            </div>
           </div>
         ))}
       </div>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Fecha</th>
-              <th>Cliente</th>
-              <th>Medio</th>
-              <th>Cubre</th>
-              <th>Nota</th>
-              <th className="num">Monto</th>
-            </tr>
-          </thead>
-          <tbody>
-            {payments.map((p) => (
-              <tr key={p.id}>
-                <td>{formatDate(p.createdAt)}</td>
-                <td>
-                  <Link to={`/admin/comercios/${p.businessId}`}>{names.get(p.businessId) ?? '—'}</Link>
-                </td>
-                <td>{METHOD[p.method]}</td>
-                <td className="small">
-                  {formatDate(p.periodFrom)} → {formatDate(p.periodTo)}
-                </td>
-                <td className="small muted">{p.note}</td>
-                <td className="num">{money(p.amount)}</td>
-              </tr>
-            ))}
-            {payments.length === 0 && (
-              <tr>
-                <td colSpan={6} className="empty">
-                  Todavía no hay cobros.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+      <div style={{ marginBottom: '1.4rem' }}>
+        <RevenueChart payments={payments} />
       </div>
+      <div className="spread" style={{ marginBottom: '0.8rem' }}>
+        <h2 style={{ margin: 0 }}>Detalle</h2>
+        <Segmented
+          value={method}
+          onChange={setMethod}
+          options={[{ value: 'all', label: 'Todos' }, ...Object.entries(METHOD).map(([value, label]) => ({ value, label }))]}
+        />
+      </div>
+      {shown.length === 0 ? (
+        <div className="card">
+          <EmptyState icon={<Receipt />} title="Todavía no hay cobros" text="Registrá pagos desde la ficha de cada cliente." />
+        </div>
+      ) : (
+        <div className="table-wrap anim-in">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Cliente</th>
+                <th>Medio</th>
+                <th>Período cubierto</th>
+                <th>Nota</th>
+                <th className="num">Monto</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((p) => {
+                const b = biz.get(p.businessId);
+                return (
+                  <tr key={p.id}>
+                    <td className="small">{formatDate(p.createdAt)}</td>
+                    <td>
+                      {b ? (
+                        <Link to={`/admin/comercios/${b.id}`} className="row nowrap" style={{ color: 'inherit' }}>
+                          <Thumb src={b.logoUrl} name={b.name} size={30} />
+                          <span className="strong">{b.name}</span>
+                        </Link>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td>
+                      <span className={`badge ${METHOD_TONE[p.method]}`}>{METHOD[p.method]}</span>
+                    </td>
+                    <td className="small">
+                      {formatDate(p.periodFrom)} → {formatDate(p.periodTo)}
+                    </td>
+                    <td className="small muted">{p.note}</td>
+                    <td className="num strong">{money(p.amount)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
   );
 }

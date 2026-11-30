@@ -1,8 +1,9 @@
+import { Check, Copy, KeyRound, LayoutTemplate, RefreshCw, Rocket, Store as StoreIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { PageHead } from '../../components/Layout';
-import { Field, useAsync, useToast } from '../../components/ui';
+import { Button, Field, useAsync, useToast } from '../../components/ui';
 import { slugify, validSlug } from '../../lib/domain';
 import { TEMPLATES, getTemplate } from '../../lib/templates';
 import type { PlanCode } from '../../lib/types';
@@ -71,23 +72,24 @@ export default function NewBusiness() {
     <>
       <PageHead title="Nuevo cliente" sub="Elegí de qué parte, completá los datos y queda la tienda funcionando. Después ajustás todo desde su panel." />
       <form className="stack" style={{ maxWidth: 820 }} onSubmit={submit}>
-        <section className="card stack">
-          <h2>1. Punto de partida</h2>
+        <section className="card stack anim-in">
+          <StepTitle n={1} icon={<LayoutTemplate />} title="Punto de partida" sub="Elegí una plantilla por rubro. Todas comparten el mismo diseño y funciones." />
           <div className="grid2">
             {TEMPLATES.map((t) => (
-              <label key={t.key} className="card" style={{ cursor: 'pointer', boxShadow: 'none', borderColor: source === `tpl:${t.key}` ? 'var(--accent)' : undefined, borderWidth: source === `tpl:${t.key}` ? 2 : 1 }}>
-                <div className="row">
-                  <input type="radio" name="src" checked={source === `tpl:${t.key}`} onChange={() => setSource(`tpl:${t.key}`)} />
-                  <span style={{ width: 14, height: 14, borderRadius: 4, background: t.theme.primary }} />
-                  <strong>{t.name}</strong>
+              <label key={t.key} className={`choice ${source === `tpl:${t.key}` ? 'on' : ''}`}>
+                <input type="radio" name="src" checked={source === `tpl:${t.key}`} onChange={() => setSource(`tpl:${t.key}`)} />
+                <span className="tick">
+                  <Check strokeWidth={3} />
+                </span>
+                <div className="tpl-cover" style={{ backgroundImage: `url("${t.cover}")` }}>
+                  {t.catalog[0]?.products[0]?.image && <img src={t.catalog[0].products[0].image} alt="" />}
                 </div>
-                <div className="muted small" style={{ marginTop: 4 }}>
-                  {t.description}
-                </div>
+                <strong>{t.name}</strong>
+                <span className="muted small">{t.description}</span>
               </label>
             ))}
           </div>
-          <Field label="…o copiar un cliente existente (catálogo, diseño y configuración)">
+          <Field label="…o copiar un cliente existente (diseño, configuración y catálogo)">
             <select className="input" value={isDup ? source : ''} onChange={(e) => setSource(e.target.value || 'tpl:generico')}>
               <option value="">— No copiar —</option>
               {businesses.data?.map((s) => (
@@ -99,8 +101,8 @@ export default function NewBusiness() {
           </Field>
         </section>
 
-        <section className="card stack">
-          <h2>2. Datos del comercio</h2>
+        <section className="card stack anim-in">
+          <StepTitle n={2} icon={<StoreIcon />} title="Datos del comercio" sub="Con esto ya queda la tienda online con su link." />
           <div className="grid2">
             <Field label="Nombre">
               <input
@@ -144,9 +146,9 @@ export default function NewBusiness() {
                     <button
                       type="button"
                       key={p.name}
-                      className="swatch"
+                      className={`swatch ${palette === i ? 'on' : ''}`}
                       title={p.name}
-                      style={{ background: `linear-gradient(135deg, ${p.primary} 50%, ${p.secondary} 50%)`, outline: palette === i ? '3px solid var(--accent)' : 'none' }}
+                      style={{ background: `linear-gradient(135deg, ${p.primary} 50%, ${p.secondary} 50%)` }}
                       onClick={() => setPalette(palette === i ? null : i)}
                     />
                   ))}
@@ -163,11 +165,11 @@ export default function NewBusiness() {
               </div>
             </>
           )}
-          {isDup && dupSource && <div className="alert">Se copia todo de {dupSource.name}: plan, diseño, configuración y catálogo. Vence hoy (en gracia) hasta que registres el primer pago o le regales días.</div>}
+          {isDup && dupSource && <div className="alert"><Copy />Se copia todo de {dupSource.name}: plan, diseño, configuración y catálogo. Vence hoy (en gracia) hasta que registres el primer pago o le regales días.</div>}
         </section>
 
-        <section className="card stack">
-          <h2>3. Acceso del dueño</h2>
+        <section className="card stack anim-in">
+          <StepTitle n={3} icon={<KeyRound />} title="Acceso del dueño" sub="Con este usuario entra a su panel para editar productos y ver pedidos." />
           <div className="grid2">
             <Field label="Email">
               <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -175,18 +177,33 @@ export default function NewBusiness() {
             <Field label="Contraseña inicial" hint="Pasásela al cliente; la puede cambiar después.">
               <div className="row" style={{ flexWrap: 'nowrap' }}>
                 <input className="input" value={password} onChange={(e) => setPassword(e.target.value)} />
-                <button type="button" className="btn sm" onClick={() => setPassword(randomPassword())}>
-                  Otra
-                </button>
+                <Button type="button" iconOnly title="Generar otra" aria-label="Generar otra contraseña" onClick={() => setPassword(randomPassword())}>
+                  <RefreshCw className="i-spin" />
+                </Button>
               </div>
             </Field>
           </div>
         </section>
 
-        <button className="btn primary" style={{ minHeight: 48 }} disabled={busy}>
-          {busy ? 'Creando…' : 'Crear cliente'}
-        </button>
+        <Button variant="primary" size="lg" loading={busy} type="submit">
+          {!busy && <Rocket className="i-pop" />} {busy ? 'Creando la tienda…' : 'Crear cliente'}
+        </Button>
       </form>
     </>
+  );
+}
+
+function StepTitle({ n, icon, title, sub }: { n: number; icon: React.ReactNode; title: string; sub: string }) {
+  return (
+    <div className="row nowrap" style={{ alignItems: 'flex-start' }}>
+      <div className="icon-tile tone-blue" style={{ position: 'relative' }}>
+        {icon}
+        <span className="step-badge">{n}</span>
+      </div>
+      <div>
+        <h2 style={{ margin: 0 }}>{title}</h2>
+        <div className="muted small">{sub}</div>
+      </div>
+    </div>
   );
 }

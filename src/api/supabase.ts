@@ -271,7 +271,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
     async createBusiness(input) {
       const t = getTemplate(input.template);
       const catalog = input.withSampleData
-        ? t.catalog.map((c) => ({ category: c.category, products: c.products.map((p) => ({ ...p, options: optionsFromTemplate(p.options) })) }))
+        ? t.catalog.map((c) => ({ category: c.category, products: c.products.map((p) => ({ name: p.name, description: p.description, price: p.price, image_url: p.image ?? '', options: optionsFromTemplate(p.options) })) }))
         : [];
       const row = check(
         await sb.rpc('admin_create_business', {
@@ -282,6 +282,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
             template: t.key,
             plan: input.plan,
             whatsapp: input.whatsapp,
+            cover_url: input.withSampleData ? t.cover : '',
             theme: { ...BASE_THEME, ...t.theme, ...input.theme },
             settings: settingsFromTemplate(t.key),
             owner_email: input.ownerEmail,

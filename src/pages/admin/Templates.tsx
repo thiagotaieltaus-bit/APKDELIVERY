@@ -1,3 +1,4 @@
+import { ArrowRight, ExternalLink, Layers } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api';
 import { PageHead } from '../../components/Layout';
@@ -13,28 +14,56 @@ export default function Templates() {
   const { data } = useAsync(() => api.listBusinesses(), []);
   return (
     <>
-      <PageHead title="Plantillas" sub="Puntos de partida para nuevos clientes. Todas comparten el mismo diseño y funciones; cambian textos, colores y productos de ejemplo." />
-      <div className="grid2">
-        {TEMPLATES.map((t) => {
-          const count = data?.filter((s) => s.business.template === t.key).length ?? 0;
-          const n = t.catalog.reduce((s, c) => s + c.products.length, 0);
+      <PageHead title="Plantillas" sub="Puntos de partida para nuevos clientes. Todas comparten el mismo diseño y las mismas funciones; cambian textos, colores y productos de ejemplo." />
+      <div className="grid3">
+        {TEMPLATES.map((t, i) => {
+          const clients = data?.filter((s) => s.business.template === t.key) ?? [];
+          const products = t.catalog.flatMap((c) => c.products);
+          const demo = clients[0]?.business.slug;
           return (
-            <div key={t.key} className="card stack">
-              <div style={{ height: 56, borderRadius: 10, background: `linear-gradient(135deg, ${t.theme.primary}, ${t.theme.secondary})` }} />
-              <div className="spread">
-                <h3 style={{ margin: 0 }}>{t.name}</h3>
-                {t.key === 'generico' && <span className="badge info">Base</span>}
+            <div key={t.key} className="tpl-card anim-in" style={{ '--i': i } as React.CSSProperties}>
+              <div className="tpl-hero" style={{ backgroundImage: `url("${t.cover}")` }}>
+                <div className="tpl-shots">
+                  {products.slice(0, 3).map((p) => p.image && <img key={p.name} src={p.image} alt="" />)}
+                </div>
+                {t.key === 'generico' && (
+                  <span className="badge" style={{ position: 'absolute', top: 10, left: 10, background: '#fff' }}>
+                    <Layers /> Base de todas
+                  </span>
+                )}
               </div>
-              <p className="muted small" style={{ margin: 0 }}>
-                {t.description}
-              </p>
-              <div className="small">
-                {t.catalog.length} categorías · {n} productos de ejemplo · {count} {count === 1 ? 'cliente' : 'clientes'}
+              <div className="stack" style={{ padding: '1rem 1.1rem 1.1rem', gap: '0.55rem', flex: 1 }}>
+                <div className="spread">
+                  <h3 style={{ margin: 0 }}>{t.name}</h3>
+                  <span className="row" style={{ gap: 4 }}>
+                    <span className="swatch-dot" style={{ background: t.theme.primary }} />
+                    <span className="swatch-dot" style={{ background: t.theme.secondary }} />
+                  </span>
+                </div>
+                <p className="muted small" style={{ margin: 0 }}>
+                  {t.description}
+                </p>
+                <div className="row" style={{ gap: 6 }}>
+                  <span className="chip">{t.catalog.length} categorías</span>
+                  <span className="chip">{products.length} productos de ejemplo</span>
+                  <span className="chip">
+                    <b>{clients.length}</b> {clients.length === 1 ? 'cliente' : 'clientes'}
+                  </span>
+                </div>
+                <div className="muted xs">
+                  Ej: {products[0]?.name} · {money(products[0]?.price ?? 0)}
+                </div>
+                <div className="row" style={{ marginTop: 'auto', paddingTop: 6 }}>
+                  <Link className="btn primary sm grow" to={`/admin/comercios/nuevo?template=${t.key}`}>
+                    Crear cliente <ArrowRight className="i-slide" />
+                  </Link>
+                  {demo && (
+                    <a className="btn sm" href={`/${demo}`} target="_blank" rel="noreferrer" title="Ver una tienda con esta plantilla">
+                      <ExternalLink /> Ver ejemplo
+                    </a>
+                  )}
+                </div>
               </div>
-              <div className="small muted">Ej: {t.catalog[0]?.products[0]?.name} {money(t.catalog[0]?.products[0]?.price ?? 0)}</div>
-              <Link className="btn primary" to={`/admin/comercios/nuevo?template=${t.key}`}>
-                Crear cliente con esta plantilla
-              </Link>
             </div>
           );
         })}

@@ -1,7 +1,8 @@
+import { Ban, Receipt, ShoppingBag, TrendingUp } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { api } from '../../api';
 import { PageHead } from '../../components/Layout';
-import { Spinner, formatDateTime, useAsync } from '../../components/ui';
+import { PageSkeleton, Segmented, formatDateTime, useAsync } from '../../components/ui';
 import { PAYMENT_LABEL, money, orderStatusLabel, todayISO, TIMEZONE } from '../../lib/domain';
 import { PremiumOnly, usePanel } from './Panel';
 
@@ -19,7 +20,7 @@ function StatsView() {
   const from = useMemo(() => new Date(Date.now() - range * 86400000).toISOString(), [range]);
   const { data, loading } = useAsync(() => api.listOrders(b.id, { from, limit: 5000 }), [b.id, from]);
 
-  if (loading || !data) return <Spinner />;
+  if (loading || !data) return <PageSkeleton />;
   const valid = data.filter((o) => o.status !== 'cancelled');
   const today = todayISO();
   const todays = valid.filter((o) => localDay(o.createdAt) === today);
@@ -40,31 +41,47 @@ function StatsView() {
       <PageHead
         title="Ventas"
         actions={
-          <select className="input" value={range} onChange={(e) => setRange(Number(e.target.value))} style={{ width: 'auto' }}>
-            <option value={7}>Últimos 7 días</option>
-            <option value={30}>Últimos 30 días</option>
-            <option value={90}>Últimos 90 días</option>
-          </select>
+          <Segmented
+            value={String(range)}
+            onChange={(v) => setRange(Number(v))}
+            options={[
+              { value: '7', label: '7 días' },
+              { value: '30', label: '30 días' },
+              { value: '90', label: '90 días' },
+            ]}
+          />
         }
       />
       <div className="kpis">
-        <div className="kpi">
+        <div className="kpi anim-in" style={{ '--i': 0 } as React.CSSProperties}>
+          <div className="icon-tile tone-blue"><ShoppingBag /></div>
+          <div>
           <div className="label">Ventas de hoy</div>
           <div className="value">{money(todays.reduce((s, o) => s + o.total, 0))}</div>
           <div className="muted small">{todays.length} pedidos</div>
+          </div>
         </div>
-        <div className="kpi">
+        <div className="kpi anim-in" style={{ '--i': 1 } as React.CSSProperties}>
+          <div className="icon-tile tone-green"><TrendingUp /></div>
+          <div>
           <div className="label">Ventas del período</div>
           <div className="value">{money(total)}</div>
           <div className="muted small">{valid.length} pedidos</div>
+          </div>
         </div>
-        <div className="kpi">
+        <div className="kpi anim-in" style={{ '--i': 2 } as React.CSSProperties}>
+          <div className="icon-tile tone-violet"><Receipt /></div>
+          <div>
           <div className="label">Ticket promedio</div>
           <div className="value">{money(valid.length ? Math.round(total / valid.length) : 0)}</div>
+          </div>
         </div>
-        <div className="kpi">
+        <div className="kpi anim-in" style={{ '--i': 3 } as React.CSSProperties}>
+          <div className="icon-tile tone-red"><Ban /></div>
+          <div>
           <div className="label">Cancelados</div>
           <div className="value">{data.length - valid.length}</div>
+          </div>
         </div>
       </div>
       <div className="row" style={{ alignItems: 'flex-start', gap: '1rem' }}>

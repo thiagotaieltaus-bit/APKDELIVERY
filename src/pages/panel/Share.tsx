@@ -1,3 +1,4 @@
+import { Copy, Download, ExternalLink, Instagram, Smartphone, Store } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import { PageHead } from '../../components/Layout';
@@ -17,7 +18,7 @@ export default function Share() {
   return (
     <>
       <PageHead title="QR y link" sub="Para la bio de Instagram, los estados de WhatsApp y el mostrador." />
-      <div className="card qr-box" style={{ maxWidth: 760 }}>
+      <div className="card gradient-border qr-box anim-pop" style={{ maxWidth: 820, padding: '1.5rem' }}>
         {png && <img src={png} alt="Código QR de la tienda" width={240} height={240} />}
         <div className="stack grow" style={{ minWidth: 240 }}>
           <div>
@@ -36,20 +37,29 @@ export default function Share() {
                 }
               }}
             >
-              Copiar link
+              <Copy className="i-pop" /> Copiar link
             </button>
             {png && (
               <a className="btn" href={png} download={`qr-${b.slug}.png`}>
-                Descargar QR
+                <Download className="i-pop" /> Descargar QR
               </a>
             )}
             <a className="btn" href={url} target="_blank" rel="noreferrer">
-              Abrir tienda
+              <ExternalLink className="i-slide" /> Abrir tienda
             </a>
           </div>
-          <p className="muted small" style={{ margin: 0 }}>
-            Tus clientes pueden instalar la tienda en el celular como una app: desde el navegador, “Agregar a pantalla de inicio”.
-          </p>
+          <div className="stack" style={{ gap: 8, marginTop: 6 }}>
+            {[
+              [<Instagram key="i" />, 'Ponelo en la bio de Instagram y en tus historias.'],
+              [<Store key="s" />, 'Imprimí el QR para el mostrador y las bolsas.'],
+              [<Smartphone key="p" />, 'Tus clientes la instalan en el celular: “Agregar a pantalla de inicio”.'],
+            ].map(([icon, text], i) => (
+              <div key={i} className="row nowrap small">
+                <span className="icon-tile sm tone-slate">{icon}</span>
+                {text}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </>

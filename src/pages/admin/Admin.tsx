@@ -1,48 +1,51 @@
-import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
-import { BackOffice } from '../../components/Layout';
-import { Spinner, useAuth, useAsync } from '../../components/ui';
+import { CreditCard, LayoutDashboard, LayoutTemplate, Plus, Settings, Users } from 'lucide-react';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../api';
-import Dashboard from './Dashboard';
-import BusinessList from './BusinessList';
-import NewBusiness from './NewBusiness';
+import { BackOffice } from '../../components/Layout';
+import { useAsync, useAuth } from '../../components/ui';
 import BusinessDetail from './BusinessDetail';
+import BusinessList from './BusinessList';
+import Dashboard from './Dashboard';
+import NewBusiness from './NewBusiness';
 import Payments from './Payments';
-import Settings from './Settings';
+import Settings_ from './Settings';
 import Templates from './Templates';
+
+const TITLES: Record<string, string> = { '': 'Inicio', comercios: 'Clientes', nuevo: 'Nuevo cliente', plantillas: 'Plantillas', pagos: 'Cobros', ajustes: 'Planes y ajustes' };
 
 export default function Admin() {
   const { session, loading, signOut } = useAuth();
   const nav = useNavigate();
+  const loc = useLocation();
   const platform = useAsync(() => api.getPlatform(), []);
-  if (loading) return <Spinner />;
+  if (loading) return <div className="center-page"><div className="spinner" /></div>;
   if (!session) return <Navigate to="/login?next=/admin" replace />;
   if (session.role !== 'superadmin') return <Navigate to="/panel" replace />;
+
+  const parts = loc.pathname.replace(/^\/admin\/?/, '').split('/');
+  const crumb = parts[1] === 'nuevo' ? TITLES.nuevo : parts[1] ? 'Ficha del cliente' : TITLES[parts[0]] ?? '';
 
   return (
     <BackOffice
       brand={platform.data?.brandName ?? 'Administración'}
       subtitle="Panel de control"
       nav={[
-        { to: '/admin', label: 'Resumen', icon: '📊', end: true },
-        { to: '/admin/comercios', label: 'Clientes', icon: '🏪' },
-        { to: '/admin/comercios/nuevo', label: 'Nuevo cliente', icon: '➕', end: true },
-        { to: '/admin/plantillas', label: 'Plantillas', icon: '🧩' },
-        { to: '/admin/pagos', label: 'Cobros', icon: '💳' },
-        { to: '/admin/ajustes', label: 'Planes y ajustes', icon: '⚙️' },
+        { to: '/admin', label: 'Inicio', icon: <LayoutDashboard />, end: true, section: 'General' },
+        { to: '/admin/comercios', label: 'Clientes', icon: <Users />, end: false, section: 'General' },
+        { to: '/admin/pagos', label: 'Cobros', icon: <CreditCard />, section: 'General' },
+        { to: '/admin/plantillas', label: 'Plantillas', icon: <LayoutTemplate />, section: 'Configuración' },
+        { to: '/admin/ajustes', label: 'Planes y ajustes', icon: <Settings />, section: 'Configuración' },
       ]}
-      footer={
-        <div className="stack" style={{ gap: 6 }}>
-          <span>{session.email}</span>
-          <button
-            className="btn sm"
-            onClick={async () => {
-              await signOut();
-              nav('/login');
-            }}
-          >
-            Salir
-          </button>
-        </div>
+      user={session.email}
+      onSignOut={async () => {
+        await signOut();
+        nav('/login');
+      }}
+      crumbs={[platform.data?.brandName ?? 'Panel', ...(crumb === 'Ficha del cliente' || crumb === TITLES.nuevo ? ['Clientes'] : []), crumb]}
+      topActions={
+        <Link className="btn accent sm" to="/admin/comercios/nuevo">
+          <Plus className="i-spin" /> <span className="hide-sm">Nuevo cliente</span>
+        </Link>
       }
     >
       <Routes>
@@ -52,7 +55,7 @@ export default function Admin() {
         <Route path="comercios/:id" element={<BusinessDetail />} />
         <Route path="plantillas" element={<Templates />} />
         <Route path="pagos" element={<Payments />} />
-        <Route path="ajustes" element={<Settings />} />
+        <Route path="ajustes" element={<Settings_ />} />
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Routes>
     </BackOffice>

@@ -1,7 +1,8 @@
+import { ArrowDown, ArrowUp, FolderTree, Package, Plus, Search, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../../api';
 import { PageHead } from '../../components/Layout';
-import { Field, ImageInput, Modal, Spinner, Thumb, useAsync, useToast } from '../../components/ui';
+import { Button, EmptyState, Field, ImageInput, Modal, PageSkeleton, Switch, Thumb, useAsync, useToast } from '../../components/ui';
 import { money, uid } from '../../lib/domain';
 import type { Category, OptionGroup, Product } from '../../lib/types';
 import { usePanel } from './Panel';
@@ -15,7 +16,7 @@ export default function Products() {
   const [showCats, setShowCats] = useState(false);
   const [q, setQ] = useState('');
 
-  if (!cats.data || !prods.data) return <Spinner />;
+  if (!cats.data || !prods.data) return <PageSkeleton />;
   const categories = cats.data;
   const products = prods.data.filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
 
@@ -53,26 +54,32 @@ export default function Products() {
         sub={`${prods.data.length} productos en ${categories.length} categorías`}
         actions={
           <>
-            <button className="btn" onClick={() => setShowCats(true)}>
-              Categorías
-            </button>
-            <button className="btn primary" onClick={() => setEditing(newProduct(categories[0]?.id ?? null))}>
-              + Producto
-            </button>
+            <Button onClick={() => setShowCats(true)}>
+              <FolderTree /> Categorías
+            </Button>
+            <Button variant="primary" onClick={() => setEditing(newProduct(categories[0]?.id ?? null))}>
+              <Plus className="i-spin" /> Nuevo producto
+            </Button>
           </>
         }
       />
-      <input className="input" placeholder="Buscar producto…" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 360, marginBottom: 12 }} />
+      <div className="input-icon anim-in" style={{ maxWidth: 360, marginBottom: 16 }}>
+        <Search />
+        <input className="input" placeholder="Buscar producto…" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      {prods.data.length === 0 && (
+        <EmptyState icon={<Package />} title="Todavía no cargaste productos" text="Creá el primero o pedile al administrador que importe tu menú desde una planilla." action={<Button variant="primary" onClick={() => setEditing(newProduct(categories[0]?.id ?? null))}><Plus /> Crear producto</Button>} />
+      )}
       <div className="stack">
-        {groups.map((g) => (
-          <div key={g.cat?.id ?? 'none'}>
+        {groups.map((g, gi) => (
+          <div key={g.cat?.id ?? 'none'} className="anim-in" style={{ '--i': gi } as React.CSSProperties}>
             <div className="spread" style={{ margin: '8px 0' }}>
               <h3 style={{ margin: 0 }}>
                 {g.cat?.name ?? 'Sin categoría'} {g.cat && !g.cat.active && <span className="badge">Oculta</span>}
               </h3>
-              <button className="btn sm ghost" onClick={() => setEditing(newProduct(g.cat?.id ?? null))}>
-                + Agregar acá
-              </button>
+              <Button size="sm" variant="ghost" onClick={() => setEditing(newProduct(g.cat?.id ?? null))}>
+                <Plus /> Agregar acá
+              </Button>
             </div>
             <div className="table-wrap">
               <table>
@@ -80,28 +87,22 @@ export default function Products() {
                   {g.items.map((p) => (
                     <tr key={p.id}>
                       <td style={{ width: 56 }}>
-                        <Thumb src={p.imageUrl} name={p.name} />
+                        <Thumb src={p.imageUrl} name={p.name} size={52} />
                       </td>
                       <td>
                         <button className="btn ghost" style={{ padding: 0, minHeight: 0, fontWeight: 700 }} onClick={() => setEditing(p)}>
                           {p.name}
                         </button>
-                        <div className="muted small">{p.options.length ? p.options.map((o) => o.name).join(' · ') : p.description.slice(0, 60)}</div>
+                        <div className="muted small truncate" style={{ maxWidth: 360 }}>{p.options.length ? p.options.map((o) => o.name).join(' · ') : p.description}</div>
                       </td>
                       <td style={{ width: 130 }}>
                         <PriceInput value={p.price} onSave={(price) => quick(p, { price })} />
                       </td>
-                      <td style={{ width: 120 }}>
-                        <label className="check small">
-                          <input type="checkbox" checked={p.inStock} onChange={(e) => quick(p, { inStock: e.target.checked })} />
-                          {p.inStock ? 'Hay stock' : <span style={{ color: 'var(--bad)' }}>Sin stock</span>}
-                        </label>
+                      <td style={{ width: 140 }}>
+                        <Switch checked={p.inStock} color="var(--green)" onChange={(v) => quick(p, { inStock: v })} label={<span className="small">{p.inStock ? 'Hay stock' : <span style={{ color: 'var(--bad)' }}>Sin stock</span>}</span>} />
                       </td>
-                      <td style={{ width: 110 }}>
-                        <label className="check small">
-                          <input type="checkbox" checked={p.active} onChange={(e) => quick(p, { active: e.target.checked })} />
-                          {p.active ? 'Visible' : 'Oculto'}
-                        </label>
+                      <td style={{ width: 130 }}>
+                        <Switch checked={p.active} onChange={(v) => quick(p, { active: v })} label={<span className="small">{p.active ? 'Visible' : 'Oculto'}</span>} />
                       </td>
                     </tr>
                   ))}
@@ -220,13 +221,9 @@ function ProductEditor({ product, categories, onClose, onSaved, onDeleted }: { p
           </Field>
           <ImageInput businessId={p.businessId} label="Foto" value={p.imageUrl} onChange={(url) => set('imageUrl', url)} />
         </div>
-        <div className="row">
-          <label className="check">
-            <input type="checkbox" checked={p.inStock} onChange={(e) => set('inStock', e.target.checked)} /> Hay stock
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={p.active} onChange={(e) => set('active', e.target.checked)} /> Visible en la tienda
-          </label>
+        <div className="row" style={{ gap: '1.5rem' }}>
+          <Switch checked={p.inStock} color="var(--green)" onChange={(v) => set('inStock', v)} label="Hay stock" />
+          <Switch checked={p.active} onChange={(v) => set('active', v)} label="Visible en la tienda" />
         </div>
 
         <div>
@@ -241,9 +238,9 @@ function ProductEditor({ product, categories, onClose, onSaved, onDeleted }: { p
                     <option value="single">Elige una</option>
                     <option value="multi">Elige varias</option>
                   </select>
-                  <button className="btn sm danger" onClick={() => set('options', p.options.filter((x) => x.id !== g.id))}>
-                    Quitar
-                  </button>
+                  <Button size="sm" variant="danger" iconOnly onClick={() => set('options', p.options.filter((x) => x.id !== g.id))} aria-label="Quitar grupo">
+                    <Trash2 />
+                  </Button>
                 </div>
                 <div className="row">
                   <label className="check small">
@@ -271,9 +268,9 @@ function ProductEditor({ product, categories, onClose, onSaved, onDeleted }: { p
                         setGroup(g.id, { choices: g.choices.map((x) => (x.id === c.id ? { ...x, price: Number.isFinite(n) ? n : 0 } : x)) });
                       }}
                     />
-                    <button className="btn sm ghost" onClick={() => setGroup(g.id, { choices: g.choices.filter((x) => x.id !== c.id) })} aria-label="Quitar opción">
-                      ✕
-                    </button>
+                    <Button size="sm" variant="ghost" iconOnly onClick={() => setGroup(g.id, { choices: g.choices.filter((x) => x.id !== c.id) })} aria-label="Quitar opción">
+                      <X />
+                    </Button>
                   </div>
                 ))}
                 <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setGroup(g.id, { choices: [...g.choices, { id: uid(), name: '', price: 0 }] })}>
@@ -355,24 +352,22 @@ function CategoryManager({ categories, businessId, onClose, onChange }: { catego
         {sorted.map((c, i) => (
           <div key={c.id} className="row">
             <input className="input grow" style={{ width: 'auto' }} defaultValue={c.name} onBlur={(e) => e.target.value.trim() && e.target.value !== c.name && save({ ...c, name: e.target.value.trim() })} />
-            <button className="btn sm" onClick={() => swap(i, i - 1)} disabled={i === 0} aria-label="Subir">
-              ↑
-            </button>
-            <button className="btn sm" onClick={() => swap(i, i + 1)} disabled={i === sorted.length - 1} aria-label="Bajar">
-              ↓
-            </button>
-            <label className="check small">
-              <input type="checkbox" checked={c.active} onChange={(e) => save({ ...c, active: e.target.checked })} /> Visible
-            </label>
+            <Button size="sm" iconOnly onClick={() => swap(i, i - 1)} disabled={i === 0} aria-label="Subir">
+              <ArrowUp />
+            </Button>
+            <Button size="sm" iconOnly onClick={() => swap(i, i + 1)} disabled={i === sorted.length - 1} aria-label="Bajar">
+              <ArrowDown />
+            </Button>
+            <Switch checked={c.active} onChange={(v) => save({ ...c, active: v })} />
             <button
-              className="btn sm danger"
+              className="btn sm icon danger"
               onClick={async () => {
                 if (!confirm(`¿Eliminar la categoría "${c.name}"? Sus productos quedan sin categoría.`)) return;
                 await api.deleteCategory(c.id);
                 onChange(categories.filter((x) => x.id !== c.id));
               }}
             >
-              ✕
+              <Trash2 />
             </button>
           </div>
         ))}

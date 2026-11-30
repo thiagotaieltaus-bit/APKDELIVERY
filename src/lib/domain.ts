@@ -338,3 +338,20 @@ function splitCsv(line: string, sep: string): string[] {
   out.push(cur);
   return out;
 }
+
+/** "Abre hoy a las 19:30", "Abre mañana a las 11:00", "Abre el lunes a las 9:00" o null. */
+export function nextOpenLabel(settings: BusinessSettings, now: Date = new Date()): string | null {
+  if (!settings.useHours) return settings.closedOn === todayISO(now) ? 'Vuelve a abrir mañana' : null;
+  const { weekday, minutes } = nowParts(now);
+  const closedToday = settings.closedOn === todayISO(now);
+  for (let d = 0; d < 8; d++) {
+    if (d === 0 && closedToday) continue;
+    const day = settings.hours[String((weekday + d) % 7)];
+    if (!day?.open) continue;
+    const starts = day.ranges.map((r) => r.from).filter((f) => d > 0 || toMin(f) > minutes).sort();
+    if (!starts.length) continue;
+    const when = d === 0 ? 'hoy' : d === 1 ? 'mañana' : `el ${DAY_NAMES[(weekday + d) % 7].toLowerCase()}`;
+    return `Abre ${when} a las ${starts[0]}`;
+  }
+  return null;
+}
