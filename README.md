@@ -73,7 +73,7 @@ Al registrar un pago, la fecha se extiende desde el vencimiento anterior, así q
 ### 1. Supabase (base de datos, login, fotos)
 
 1. Creá un proyecto en https://supabase.com (plan gratuito).
-2. En **SQL Editor**, corré en orden los archivos de `supabase/migrations/`.
+2. En **SQL Editor**, pegá y corré `supabase/setup.sql` (todas las migraciones juntas). Guía paso a paso: [docs/PUESTA-EN-PRODUCCION.md](docs/PUESTA-EN-PRODUCCION.md).
 3. En **Authentication → Users → Add user**, creá tu usuario de administrador (con "Auto confirm").
 4. En **SQL Editor**, convertilo en superadmin:
    ```sql
