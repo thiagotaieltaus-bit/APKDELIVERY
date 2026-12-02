@@ -104,7 +104,7 @@ En **Settings → Secrets and variables → Actions** del repositorio:
 ## Pruebas
 
 ```bash
-npm run build && npx vite preview --port 4173 &
+npm run build:demo && npx vite preview --port 4173 &
 npm run test:e2e   # tienda, pedido, panel, seguimiento, cobro, alta de cliente
 
 # Base de datos (necesita un Postgres 16 local)

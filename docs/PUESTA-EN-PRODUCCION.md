@@ -41,30 +41,28 @@ Orden: primero Supabase (la base), después Cloudflare (la web). Son unos 20 min
 
 La clave **service_role / secret** no se copia en ningún lado: es privada.
 
-## B. Cloudflare Pages
+## B. Cloudflare
 
-1. https://dash.cloudflare.com → **Workers & Pages** → **Create**.
-2. Elegí la pestaña o el enlace de **Pages** → **Import an existing Git repository** (Connect to Git).
-3. Conectá GitHub y elegí el repositorio **APKDELIVERY**.
-4. Configuración de compilación:
-   - Framework preset: **React (Vite)** (o *None*)
-   - Build command: `npm run build`
-   - Build output directory: `dist`
-5. **Environment variables** (en *Variables and Secrets*):
-   | Nombre | Valor |
-   | --- | --- |
-   | `VITE_SUPABASE_URL` | la Project URL |
-   | `VITE_SUPABASE_ANON_KEY` | la clave pública |
-   | `NODE_VERSION` | `22` |
-6. **Save and Deploy**. En 1 a 2 minutos te da una dirección `https://apkdelivery.pages.dev` (o parecida).
+No hace falta cargar variables de entorno: la URL y la clave pública de Supabase ya están en `.env.production`.
+
+### Opción 1 — Workers (la que Cloudflare ofrece por defecto)
+1. https://dash.cloudflare.com → **Workers & Pages** → **Create** → **Import a repository**.
+2. Elegí **APKDELIVERY**.
+3. Project name: `apkdelivery`. Build command: `npm run build`. Deploy command: `npx wrangler deploy` (viene así por defecto).
+4. **Create and deploy**. La dirección queda como `https://apkdelivery.TU-USUARIO.workers.dev`.
+
+### Opción 2 — Pages
+1. **Workers & Pages** → **Create** → pestaña o enlace **Pages** → **Connect to Git** → **APKDELIVERY**.
+2. Build command: `npm run build`. Build output directory: `dist`.
+3. **Save and Deploy**. La dirección queda como `https://apkdelivery.pages.dev`.
 
 Cada vez que se sube un cambio a `main`, Cloudflare publica solo.
 
 ## C. Primera prueba
 
-1. Entrá a `https://TU-SITIO.pages.dev/login` con tu usuario de administrador.
+1. Entrá a `https://TU-SITIO/login` con tu usuario de administrador.
 2. **Nuevo cliente** → plantilla **Gastronomía**, link `pizzeria-demo`, con productos de ejemplo. Esa es la tienda que muestra la página principal.
-3. Abrí `https://TU-SITIO.pages.dev/pizzeria-demo` en tu celular y hacé un pedido de prueba.
+3. Abrí `https://TU-SITIO/pizzeria-demo` en tu celular y hacé un pedido de prueba.
 4. Entrá a su panel para ver el pedido (pasala a Premium desde su ficha para ver el tablero).
 
 ## D. Respaldos y keepalive (opcional, recomendado)
@@ -75,7 +73,8 @@ En GitHub: repositorio → **Settings** → **Secrets and variables** → **Acti
 
 ## Si algo falla
 
-- **La web muestra "Modo demo"**: faltan las variables en Cloudflare o se cargaron después de publicar. Cargalas y en *Deployments* tocá **Retry deployment**.
+- **La web muestra "Modo demo"**: revisá que `.env.production` tenga la URL y la clave pública del proyecto.
+- **Falla el build en Cloudflare**: abrí el log del deploy y copiá las últimas líneas.
 - **"Email o contraseña incorrectos"**: revisá el paso A.3 (Auto Confirm y el `insert` en profiles).
 - **"Tu usuario no tiene un comercio asignado"**: falta el `insert` del paso A.3.
 - **Error al crear un cliente nuevo**: revisá que la función se llame exactamente `admin-users` (paso A.5).
