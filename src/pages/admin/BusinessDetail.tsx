@@ -36,9 +36,9 @@ type Tab = 'membresia' | 'catalogo' | 'acceso';
 export default function BusinessDetail() {
   const { id = '' } = useParams();
   const loc = useLocation();
-  const created = (loc.state as { created?: boolean; email?: string; password?: string } | null) ?? null;
+  const created = (loc.state as { created?: boolean; email?: string; password?: string; ownerError?: string } | null) ?? null;
   const biz = useAsync(() => api.getBusiness(id), [id]);
-  const [tab, setTab] = useState<Tab>('membresia');
+  const [tab, setTab] = useState<Tab>(created?.ownerError ? 'acceso' : 'membresia');
   if (biz.error) return <div className="alert bad">{biz.error}</div>;
   if (!biz.data) return <PageSkeleton />;
   const b = biz.data;
@@ -74,6 +74,14 @@ export default function BusinessDetail() {
         </div>
       </div>
 
+      {created?.ownerError && (
+        <div className="alert bad" style={{ marginBottom: '1.2rem' }}>
+          <KeyRound />
+          <span>
+            <strong>La tienda quedó creada, pero no se pudo crear el usuario del dueño.</strong> {created.ownerError} Cuando lo resuelvas, crealo desde “Crear usuario de acceso”.
+          </span>
+        </div>
+      )}
       {created?.created && <CreatedBanner b={b} email={created.email ?? ''} password={created.password ?? ''} />}
 
       <div className="tabs">
@@ -545,6 +553,7 @@ function AccessTab({ b, setB }: { b: Business; setB: (b: Business) => void }) {
   const nav = useNavigate();
   const [pw, setPw] = useState('');
   const [slug, setSlug] = useState(b.slug);
+  const st = (useLocation().state as { email?: string; password?: string } | null) ?? {};
   return (
     <div className="grid2" style={{ maxWidth: 980, alignItems: 'start' }}>
       <div className="card stack">
@@ -576,6 +585,7 @@ function AccessTab({ b, setB }: { b: Business; setB: (b: Business) => void }) {
           Cambiar contraseña
         </Button>
       </div>
+      <CreateOwnerCard b={b} setB={setB} defaultEmail={st.email ?? b.ownerEmail} defaultPassword={st.password ?? ''} />
       <div className="card stack">
         <div className="card-title">
           <div className="icon-tile sm tone-teal">
@@ -645,6 +655,52 @@ function AccessTab({ b, setB }: { b: Business; setB: (b: Business) => void }) {
           <Copy /> Duplicar este cliente
         </Button>
       </div>
+    </div>
+  );
+}
+
+function CreateOwnerCard({ b, setB, defaultEmail, defaultPassword }: { b: Business; setB: (b: Business) => void; defaultEmail: string; defaultPassword: string }) {
+  const toast = useToast();
+  const [email, setEmail] = useState(defaultEmail);
+  const [password, setPassword] = useState(defaultPassword);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="card stack">
+      <div className="card-title">
+        <div className="icon-tile sm tone-green">
+          <KeyRound />
+        </div>
+        <h3 style={{ margin: 0 }}>Crear usuario de acceso</h3>
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>
+        Para un comercio que quedó sin usuario, o para darle acceso a otra persona del mismo comercio.
+      </p>
+      <Field label="Email">
+        <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </Field>
+      <Field label="Contraseña" hint="Mínimo 8 caracteres.">
+        <input className="input" value={password} onChange={(e) => setPassword(e.target.value)} />
+      </Field>
+      <Button
+        variant="primary"
+        loading={busy}
+        disabled={!/^\S+@\S+\.\S+$/.test(email) || password.length < 8}
+        style={{ alignSelf: 'flex-start' }}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await api.createOwner(b.id, email, password);
+            setB(await api.getBusiness(b.id));
+            toast('Usuario creado');
+          } catch (e) {
+            toast((e as Error).message, 'bad');
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        Crear usuario
+      </Button>
     </div>
   );
 }

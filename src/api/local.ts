@@ -696,6 +696,16 @@ export function createLocalApi(): Api {
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       );
     },
+    async createOwner(businessId, email, password) {
+      requireAdmin();
+      const d = db();
+      const b = findBusiness(businessId);
+      if (password.length < 8) throw new Error('La contraseña debe tener al menos 8 caracteres.');
+      if (d.users.some((u) => u.email.toLowerCase() === email.trim().toLowerCase())) throw new Error('Ya existe un usuario con ese email.');
+      d.users.push({ id: uid(), email: email.trim(), password, role: 'owner', businessId });
+      b.ownerEmail = email.trim();
+      save(d);
+    },
     async setOwnerPassword(businessId, password) {
       requireAdmin();
       if (password.length < 8) throw new Error('Mínimo 8 caracteres.');

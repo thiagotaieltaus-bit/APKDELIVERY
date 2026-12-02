@@ -2,6 +2,7 @@ import { Check, Copy, KeyRound, LayoutTemplate, RefreshCw, Rocket, Store as Stor
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
+import { OwnerSetupError } from '../../api/api';
 import { PageHead } from '../../components/Layout';
 import { Button, Field, useAsync, useToast } from '../../components/ui';
 import { slugify, validSlug } from '../../lib/domain';
@@ -62,6 +63,11 @@ export default function NewBusiness() {
       toast(`${b.name} creado`);
       nav(`/admin/comercios/${b.id}`, { state: { created: true, email: email.trim(), password } });
     } catch (err) {
+      if (err instanceof OwnerSetupError) {
+        toast('La tienda se creó, pero falta el usuario del dueño', 'bad');
+        nav(`/admin/comercios/${err.businessId}`, { state: { ownerError: err.message, email: email.trim(), password } });
+        return;
+      }
       toast((err as Error).message, 'bad');
     } finally {
       setBusy(false);

@@ -23,6 +23,15 @@ import type {
   TrackedOrder,
 } from '../lib/types';
 
+/** La tienda se creó pero no se pudo crear el usuario del dueño. */
+export class OwnerSetupError extends Error {
+  businessId: string;
+  constructor(message: string, businessId: string) {
+    super(message);
+    this.businessId = businessId;
+  }
+}
+
 export interface CreatedOrder {
   order: Order;
   premium: boolean;
@@ -70,6 +79,7 @@ export interface Api {
   listPayments(businessId?: string): Promise<MembershipPayment[]>;
   listEvents(businessId: string): Promise<BusinessEvent[]>;
   setOwnerPassword(businessId: string, password: string): Promise<void>;
+  createOwner(businessId: string, email: string, password: string): Promise<void>;
   updatePlan(plan: Plan): Promise<Plan>;
   updatePlatform(s: PlatformSettings): Promise<PlatformSettings>;
 }

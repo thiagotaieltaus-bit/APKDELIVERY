@@ -1,7 +1,7 @@
 // Implementación de producción sobre Supabase.
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { Api } from './api';
+import { OwnerSetupError, type Api } from './api';
 import { getTemplate, optionsFromTemplate, settingsFromTemplate, BASE_THEME } from '../lib/templates';
 import type {
   Business,
@@ -148,9 +148,11 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
   async function callAdminUsers(body: Record<string, unknown>) {
     const { data, error } = await sb.functions.invoke('admin-users', { body });
     if (error) {
+      const res = (error as any).context as Response | undefined;
+      if (!res || res.status === 404) throw new Error('Falta publicar la función "admin-users" en Supabase (Edge Functions). Ver docs/PUESTA-EN-PRODUCCION.md, paso A.5.');
       let msg = error.message;
       try {
-        msg = (await (error as any).context.json()).error ?? msg;
+        msg = (await res.json()).error ?? msg;
       } catch {
         /* sin cuerpo */
       }
@@ -291,12 +293,20 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
           },
         }),
       ) as Row;
-      await callAdminUsers({ action: 'create_owner', businessId: row.id, email: input.ownerEmail, password: input.ownerPassword });
+      try {
+        await callAdminUsers({ action: 'create_owner', businessId: row.id, email: input.ownerEmail, password: input.ownerPassword });
+      } catch (e) {
+        throw new OwnerSetupError((e as Error).message, row.id);
+      }
       return toBusiness(row);
     },
     async duplicateBusiness(sourceId, name, slug, ownerEmail, ownerPassword) {
       const row = check(await sb.rpc('admin_duplicate_business', { p_source: sourceId, p_name: name, p_slug: slug, p_owner_email: ownerEmail })) as Row;
-      await callAdminUsers({ action: 'create_owner', businessId: row.id, email: ownerEmail, password: ownerPassword });
+      try {
+        await callAdminUsers({ action: 'create_owner', businessId: row.id, email: ownerEmail, password: ownerPassword });
+      } catch (e) {
+        throw new OwnerSetupError((e as Error).message, row.id);
+      }
       return toBusiness(row);
     },
     async importCatalog(businessId, rows, replace) {
@@ -323,6 +333,9 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       return check(await sb.from('business_events').select('*').eq('business_id', businessId).order('created_at', { ascending: false })).map(
         (r: Row): BusinessEvent => ({ id: r.id, businessId: r.business_id, type: r.type, detail: r.detail, createdAt: r.created_at }),
       );
+    },
+    async createOwner(businessId, email, password) {
+      await callAdminUsers({ action: 'create_owner', businessId, email: email.trim(), password });
     },
     async setOwnerPassword(businessId, password) {
       await callAdminUsers({ action: 'set_password', businessId, password });
