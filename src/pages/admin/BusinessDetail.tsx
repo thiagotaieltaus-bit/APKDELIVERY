@@ -21,6 +21,7 @@ import {
   PlayCircle,
   Receipt,
   StickyNote,
+  Eye,
   Upload,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -75,6 +76,9 @@ export default function BusinessDetail() {
           <a className="btn" href={`/${b.slug}`} target="_blank" rel="noreferrer">
             <ExternalLink className="i-slide" /> Ver tienda
           </a>
+          <Link className="btn" to={`/panel?b=${b.id}&vista=comercio`} title="Ves el panel exactamente como lo ve el dueño, sin opciones de administrador">
+            <Eye /> Ver como el comercio
+          </Link>
           <Link className="btn primary" to={`/panel?b=${b.id}`}>
             <LogIn className="i-slide" /> Entrar a su panel
           </Link>
@@ -704,10 +708,10 @@ function AccessTab({ b, setB }: { b: Business; setB: (b: Business) => void }) {
           <div className="icon-tile sm tone-violet">
             <LayoutTemplate />
           </div>
-          <h3 style={{ margin: 0 }}>Plantilla</h3>
+          <h3 style={{ margin: 0 }}>Rubro</h3>
         </div>
         <p className="muted small" style={{ margin: 0 }}>
-          Etiqueta para ordenar tus clientes por rubro. No cambia lo que ya está cargado.
+          Etiqueta para ordenar tus clientes. No cambia lo que ya está cargado (los turnos se activan en Horarios y datos de su panel).
         </p>
         <select
           className="input"
@@ -715,7 +719,7 @@ function AccessTab({ b, setB }: { b: Business; setB: (b: Business) => void }) {
           onChange={async (e) => {
             try {
               setB(await api.adminUpdateBusiness(b.id, { template: e.target.value }));
-              toast('Plantilla actualizada');
+              toast('Rubro actualizado');
             } catch (err) {
               toast((err as Error).message, 'bad');
             }

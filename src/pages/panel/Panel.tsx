@@ -1,4 +1,4 @@
-import { AlertTriangle, BarChart3, Bell, ClipboardList, CreditCard, ExternalLink, Home as HomeIcon, Lock, Package, Palette, QrCode, Settings2, Sparkles, Tag } from 'lucide-react';
+import { BarChart3, Bell, CalendarDays, ClipboardList, Clock, CreditCard, ExternalLink, Eye, Home as HomeIcon, Lock, Package, Palette, QrCode, Sparkles, Tag, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -10,6 +10,8 @@ import { accessState, diffDays, hasPremium, todayISO, trialDaysLeft } from '../.
 import type { AccessState, Business, Product } from '../../lib/types';
 import { setupIssues, type SetupIssue } from '../../lib/checklist';
 import Home from './Home';
+import Agenda from './Agenda';
+import { isBooking } from '../../lib/booking';
 import Appearance from './Appearance';
 import Billing from './Billing';
 import Orders from './Orders';
@@ -18,6 +20,7 @@ import Promotions from './Promotions';
 import Share from './Share';
 import Stats from './Stats';
 import StoreSettings from './StoreSettings';
+import { OpenSwitch } from './CloseToday';
 
 interface PanelState {
   business: Business;
@@ -31,6 +34,8 @@ interface PanelState {
   issues: SetupIssue[];
   /** Vuelve a calcular los pendientes (después de guardar). */
   refresh: () => void;
+  /** El administrador de Geskko mirando el panel (fuera del "modo comercio"). */
+  asAdmin: boolean;
 }
 const Ctx = createContext<PanelState | null>(null);
 export const usePanel = () => useContext(Ctx)!;
@@ -38,9 +43,10 @@ export const usePanel = () => useContext(Ctx)!;
 const TITLES: Record<string, string> = {
   '': 'Inicio',
   pedidos: 'Pedidos',
-  productos: 'Productos',
+  agenda: 'Agenda',
+  productos: 'Menú y precios',
   promociones: 'Promociones',
-  tienda: 'Configuración',
+  tienda: 'Horarios y datos',
   apariencia: 'Apariencia',
   ventas: 'Ventas',
   compartir: 'QR y link',
@@ -53,6 +59,9 @@ export default function Panel() {
   const nav = useNavigate();
   const loc = useLocation();
   const businessId = session?.role === 'superadmin' ? params.get('b') : session?.businessId;
+  // "Modo comercio": el administrador ve el panel exactamente como lo ve el dueño (sin avisos ni botones de admin).
+  const ownerView = session?.role === 'superadmin' && params.get('vista') === 'comercio';
+  const asAdmin = session?.role === 'superadmin' && !ownerView;
   const { data, error, setData } = useAsync(() => (businessId ? api.getBusiness(businessId) : Promise.resolve(null)), [businessId]);
   const [newOrders, setNewOrders] = useState(0);
   const prods = useAsync(() => (businessId ? api.listProducts(businessId) : Promise.resolve(null)), [businessId, loc.pathname]);
@@ -85,18 +94,21 @@ export default function Panel() {
   const trialLeft = trialDaysLeft(b);
   const trialEnded = b.plan === 'basic' && !!b.premiumUntil && b.premiumUntil < todayISO() && diffDays(todayISO(), b.premiumUntil) <= 10;
   const blocked = state === 'suspended' || state === 'cancelled';
-  const canAppearance = session.role === 'superadmin' || b.settings.permissions?.appearance !== false;
+  const booking = isBooking(b.settings);
+  const canAppearance = asAdmin || b.settings.permissions?.appearance !== false;
   const items: NavItem[] = blocked
     ? [{ to: '/panel/plan', label: 'Plan y pago', icon: <CreditCard /> }]
     : [
-        { to: '/panel', label: 'Inicio', icon: <HomeIcon />, end: true, section: 'Operación' },
-        { to: '/panel/pedidos', label: 'Pedidos', icon: <ClipboardList />, count: premium ? newOrders : 0, section: 'Operación' },
-        { to: '/panel/ventas', label: 'Ventas', icon: <BarChart3 />, section: 'Operación' },
-        { to: '/panel/productos', label: 'Productos y stock', icon: <Package />, section: 'Tu tienda' },
-        { to: '/panel/promociones', label: 'Promociones', icon: <Tag />, section: 'Tu tienda' },
-        { to: '/panel/tienda', label: 'Configuración', icon: <Settings2 />, section: 'Tu tienda' },
-        ...(canAppearance ? [{ to: '/panel/apariencia', label: 'Apariencia', icon: <Palette />, section: 'Tu tienda' }] : []),
-        { to: '/panel/compartir', label: 'QR y link', icon: <QrCode />, section: 'Tu tienda' },
+        { to: '/panel', label: 'Inicio', icon: <HomeIcon />, end: true, section: 'Día a día', count: 0 },
+        booking
+          ? { to: '/panel/agenda', label: 'Agenda de turnos', icon: <CalendarDays />, section: 'Día a día' }
+          : { to: '/panel/pedidos', label: 'Pedidos', icon: <ClipboardList />, count: premium ? newOrders : 0, section: 'Día a día' },
+        { to: '/panel/ventas', label: 'Ventas', icon: <BarChart3 />, section: 'Día a día' },
+        { to: '/panel/productos', label: booking ? 'Servicios y precios' : 'Menú y precios', icon: <Package />, section: 'Mi tienda' },
+        ...(canAppearance ? [{ to: '/panel/apariencia', label: 'Apariencia', icon: <Palette />, section: 'Mi tienda' }] : []),
+        { to: '/panel/promociones', label: 'Promociones', icon: <Tag />, section: 'Mi tienda' },
+        { to: '/panel/tienda', label: 'Horarios y datos', icon: <Clock />, section: 'Mi tienda' },
+        { to: '/panel/compartir', label: 'QR y link', icon: <QrCode />, section: 'Mi tienda' },
         { to: '/panel/plan', label: 'Plan y pago', icon: <CreditCard />, section: 'Cuenta' },
       ];
   const daysLeft = diffDays(b.paidUntil, todayISO());
@@ -104,9 +116,15 @@ export default function Panel() {
   const planLink = { pathname: '/panel/plan', search: params.toString() };
   const issues = setupIssues(b, prods.data ?? null);
   const critical = issues.filter((i) => i.critical);
+  if (!blocked && critical.length) items[0] = { ...items[0], count: critical.length, alert: true };
+  const exitOwnerView = () => {
+    const p = new URLSearchParams(params);
+    p.delete('vista');
+    nav({ pathname: loc.pathname, search: p.toString() });
+  };
 
   return (
-    <Ctx.Provider value={{ business: b, setBusiness: setData as (b: Business) => void, state, premium, trialLeft, products: prods.data ?? null, issues, refresh: prods.reload }}>
+    <Ctx.Provider value={{ business: b, setBusiness: setData as (b: Business) => void, state, premium, trialLeft, products: prods.data ?? null, issues, refresh: prods.reload, asAdmin }}>
       <BackOffice
         brand={b.name}
         subtitle={trialLeft ? `Prueba Premium · ${trialLeft} ${trialLeft === 1 ? 'día' : 'días'}` : premium ? 'Plan Premium' : 'Plan Básico'}
@@ -119,17 +137,18 @@ export default function Panel() {
         }}
         crumbs={[b.name, TITLES[page] ?? '']}
         topActions={
-          <div className="row nowrap">
-            <StateBadge state={state} />
-            <a className="btn primary" href={`/${b.slug}`} target="_blank" rel="noreferrer">
-              <ExternalLink className="i-slide" /> Ver mi tienda
+          <div className="row nowrap top-quick">
+            {state !== 'active' && <StateBadge state={state} />}
+            {!blocked && <OpenSwitch business={b} onChange={setData as (b: Business) => void} />}
+            <a className="btn primary sm" href={`/${b.slug}`} target="_blank" rel="noreferrer" title="Abrir mi tienda como la ve el cliente">
+              <ExternalLink /> <span className="hide-xs">Ver mi tienda</span>
             </a>
           </div>
         }
         footer={
           <>
             <HelpToggle />
-            {session.role === 'superadmin' && (
+            {asAdmin && (
               <Link className="btn soft sm block" to={`/admin/comercios/${b.id}`}>
                 ← Volver al panel de control
               </Link>
@@ -137,9 +156,23 @@ export default function Panel() {
           </>
         }
       >
-        {session.role === 'superadmin' && (
+        {asAdmin && (
           <div className="alert" style={{ marginBottom: 14 }}>
-            <Sparkles /> Estás viendo el panel de <strong>{b.name}</strong> como administrador.
+            <Sparkles />
+            <span className="grow">
+              Estás viendo el panel de <strong>{b.name}</strong> como administrador.
+            </span>
+            <Link to={{ pathname: loc.pathname, search: `b=${b.id}&vista=comercio` }}>
+              <Eye size={15} style={{ verticalAlign: '-2px' }} /> Ver como el comercio
+            </Link>
+          </div>
+        )}
+        {ownerView && (
+          <div className="owner-view-chip" role="status">
+            <Eye /> Modo comercio: ves lo mismo que {b.name}
+            <button onClick={exitOwnerView} aria-label="Salir del modo comercio" title="Salir del modo comercio">
+              <X /> Salir
+            </button>
           </div>
         )}
         {trialLeft > 0 && !blocked && page !== 'plan' && (
@@ -175,18 +208,6 @@ export default function Panel() {
             </span>
           </div>
         )}
-        {!blocked && critical.length > 0 && page !== '' && (
-          <div className="alert bad" style={{ marginBottom: 14 }}>
-            <AlertTriangle />
-            <span className="grow">
-              <strong>
-                {critical.length === 1 ? '1 pendiente crítico' : `${critical.length} pendientes críticos`}:
-              </strong>{' '}
-              {critical.map((c) => c.label).join(' · ')}.
-            </span>
-            <Link to={{ pathname: '/panel', search: params.toString() }}>Ver qué falta</Link>
-          </div>
-        )}
         {blocked ? (
           <Routes>
             <Route path="plan" element={<Billing />} />
@@ -196,6 +217,7 @@ export default function Panel() {
           <Routes>
             <Route index element={<Home />} />
             <Route path="pedidos" element={<Orders />} />
+            <Route path="agenda" element={<Agenda />} />
             <Route path="productos" element={<Products />} />
             <Route path="promociones" element={<Promotions />} />
             <Route path="tienda" element={<StoreSettings />} />

@@ -14,7 +14,8 @@ export default function Templates() {
   const { data } = useAsync(() => api.listBusinesses(), []);
   return (
     <>
-      <PageHead title="Plantillas" sub="Puntos de partida para nuevos clientes. Todas comparten el mismo diseño y las mismas funciones; cambian textos, colores y productos de ejemplo." />
+      <PageHead title="Rubros" sub="Con qué arranca una tienda nueva: textos, productos de ejemplo, horarios y forma de trabajar (pedidos o turnos)." />
+      <RubroVsEstilo />
       <div className="grid3">
         {TEMPLATES.map((t, i) => {
           const clients = data?.filter((s) => s.business.template === t.key) ?? [];
@@ -58,7 +59,7 @@ export default function Templates() {
                     Crear cliente <ArrowRight className="i-slide" />
                   </Link>
                   {demo && (
-                    <a className="btn sm" href={`/${demo}`} target="_blank" rel="noreferrer" title="Ver una tienda con esta plantilla">
+                    <a className="btn sm" href={`/${demo}`} target="_blank" rel="noreferrer" title="Ver una tienda de este rubro">
                       <ExternalLink /> Ver ejemplo
                     </a>
                   )}
@@ -69,5 +70,21 @@ export default function Templates() {
         })}
       </div>
     </>
+  );
+}
+
+/** Rubro vs. estilo, en una línea cada uno. */
+export function RubroVsEstilo() {
+  return (
+    <div className="rubro-vs card">
+      <div>
+        <strong>Rubro = qué vende y cómo trabaja</strong>
+        <p className="muted small">Textos (“Menú”, “Reservar turno”), productos o servicios de ejemplo, horarios, envíos y si toma pedidos o da turnos. Se elige una sola vez, al crear el cliente.</p>
+      </div>
+      <div>
+        <strong>Estilo = cómo se ve</strong>
+        <p className="muted small">Colores, letra, forma de las tarjetas y bordes. No toca productos ni configuración, y se cambia cuando quieras (el cliente también, desde Apariencia).</p>
+      </div>
+    </div>
   );
 }

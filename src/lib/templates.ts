@@ -22,7 +22,7 @@ export interface BusinessTemplate {
   tagline: string;
   /** Portada de ejemplo (public/demo). */
   cover: string;
-  catalog: { category: string; products: { name: string; description: string; price: number; image?: string; options?: TemplateOption[] }[] }[];
+  catalog: { category: string; products: { name: string; description: string; price: number; image?: string; durationMin?: number; options?: TemplateOption[] }[] }[];
 }
 
 const allDays = (ranges: DayHours['ranges'], closed: number[] = []): Record<string, DayHours> =>
@@ -233,6 +233,35 @@ export const TEMPLATES: BusinessTemplate[] = [
             options: [{ name: 'Peso', type: 'single', required: true, choices: [{ name: '250 g', price: 0 }, { name: '500 g', price: 3200 }, { name: '1 kg', price: 9500 }] }],
           },
         ],
+      },
+    ],
+  },
+  {
+    key: 'turnos',
+    cover: '/demo/portada-turnos.svg',
+    name: 'Turnos y servicios',
+    description: 'Barberías, uñas, tatuajes, masajes, estética, peluquerías. El cliente reserva día y horario.',
+    theme: { primary: '#b45309', secondary: '#1f2937', font: 'elegante', cardStyle: 'list', radius: 'md', imageSize: 's', motion: 'subtle', surface: 'light', hero: 'cover', buttons: 'rounded' },
+    tagline: 'Reservá tu turno en un minuto',
+    settings: {
+      labels: { catalog: 'Servicios', cta: 'Reservar turno' },
+      hours: allDays([{ from: '10:00', to: '20:00' }], [0]),
+      delivery: { enabled: false, pickup: true, fee: 0, zones: [], minOrder: 0 },
+      timeSlots: [],
+      booking: { enabled: true, stepMin: 30, capacity: 1, daysAhead: 14, minNoticeMin: 60 },
+    },
+    catalog: [
+      {
+        category: 'Servicios',
+        products: [
+          { name: 'Corte', description: 'Corte a máquina y tijera, con lavado.', price: 9000, durationMin: 30 },
+          { name: 'Corte y barba', description: 'Corte completo y perfilado de barba con toalla caliente.', price: 13000, durationMin: 60 },
+          { name: 'Barba', description: 'Perfilado y arreglo de barba.', price: 6000, durationMin: 30 },
+        ],
+      },
+      {
+        category: 'Extras',
+        products: [{ name: 'Lavado y peinado', description: '', price: 3500, durationMin: 15 }],
       },
     ],
   },

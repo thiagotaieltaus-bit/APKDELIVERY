@@ -1,4 +1,4 @@
-import { AlertTriangle, CalendarOff, Check, CheckCircle2, ChevronRight, ClipboardList, Copy, ExternalLink, Info } from 'lucide-react';
+import { AlertTriangle, CalendarDays, CalendarOff, Check, CheckCircle2, ChevronRight, ClipboardList, Copy, ExternalLink, Info, Package } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { Help } from '../../components/Help';
@@ -10,6 +10,7 @@ import { waReady } from '../../lib/checklist';
 import type { PaymentMethodKey } from '../../lib/types';
 import { CloseTodayButton } from './CloseToday';
 import { usePanel } from './Panel';
+import { isBooking } from '../../lib/booking';
 
 const NO_CHANGES = {};
 
@@ -96,13 +97,27 @@ export default function Home() {
             </div>
             <div className="row">
               <CloseTodayButton business={b} onChange={setBusiness} />
+              <Link className="btn" to={link('/panel/productos')}>
+                <Package /> Menú y precios
+              </Link>
               <a className="btn" href={`/${b.slug}`} target="_blank" rel="noreferrer">
                 <ExternalLink /> Ver mi tienda
               </a>
             </div>
           </section>
 
-          {premium && (
+          {isBooking(b.settings) ? (
+            <Link to={link('/panel/agenda')} className="card hover row nowrap" style={{ color: 'inherit', textDecoration: 'none', padding: '0.9rem 1.1rem' }}>
+              <div className="icon-tile tone-blue">
+                <CalendarDays />
+              </div>
+              <div className="grow">
+                <strong>Agenda de turnos</strong>
+                <div className="muted xs">Los turnos reservados para hoy y los próximos días</div>
+              </div>
+              <ChevronRight size={18} className="muted" />
+            </Link>
+          ) : premium && (
             <Link to={link('/panel/pedidos')} className="card hover row nowrap" style={{ color: 'inherit', textDecoration: 'none', padding: '0.9rem 1.1rem' }}>
               <div className="icon-tile tone-blue">
                 <ClipboardList />

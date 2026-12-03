@@ -43,6 +43,19 @@ export interface DayHours {
   ranges: TimeRange[];
 }
 
+/** Turnos (barberías, uñas, tatuajes, masajes…): el cliente reserva día y horario en vez de pedir. */
+export interface BookingSettings {
+  enabled: boolean;
+  /** Cada cuántos minutos arranca un turno (15, 20, 30, 60). */
+  stepMin: number;
+  /** Cuántos clientes se atienden a la vez (sillas, camillas, profesionales). */
+  capacity: number;
+  /** Hasta cuántos días adelante se puede reservar. */
+  daysAhead: number;
+  /** Anticipación mínima en minutos (ej. 60 = no se puede reservar para dentro de menos de una hora). */
+  minNoticeMin: number;
+}
+
 export interface Closure {
   id: string;
   date: string; // YYYY-MM-DD
@@ -89,6 +102,8 @@ export interface DeliveryZone {
 
 export type FieldMode = 'off' | 'optional' | 'required';
 
+export type HeaderInfoKey = 'hours' | 'delivery' | 'pickup' | 'address' | 'instagram';
+
 export type PaymentMethodKey = 'cash' | 'transfer' | 'mercadopago' | 'card';
 
 export type OrderStatus = 'new' | 'accepted' | 'preparing' | 'on_the_way' | 'delivered' | 'cancelled';
@@ -111,6 +126,12 @@ export interface BusinessSettings {
   promotions?: Promotion[];
   /** Minutos que el comercio considera aceptables desde que entra un pedido hasta entregarlo (tablero Premium). */
   targetMinutes?: number;
+  /** Datos que se muestran arriba en la tienda (por defecto, todos). */
+  header?: Partial<Record<HeaderInfoKey, boolean>>;
+  /** Turnos: si está activo, la tienda reserva turnos en lugar de tomar pedidos. */
+  booking?: BookingSettings;
+  /** Último día (YYYY-MM-DD) en que el comercio descargó el Excel de ventas. */
+  lastExport?: string;
   /** Feriados y días sin atención, con el motivo que ve el cliente. */
   closures?: Closure[];
   /** Qué puede cambiar el comercio desde su panel (lo decide el administrador). */
@@ -198,6 +219,8 @@ export interface Product {
   /** Control de stock por cantidad (Premium). */
   trackStock?: boolean;
   stock?: number;
+  /** Duración del servicio en minutos (solo para turnos). */
+  durationMin?: number;
   position: number;
   options: OptionGroup[];
 }
@@ -231,6 +254,8 @@ export interface OrderInput {
   paymentMethod: PaymentMethodKey;
   notes: string;
   items: OrderItemInput[];
+  /** Turno elegido (solo si el comercio usa turnos). */
+  appointment?: { date: string; time: string };
 }
 
 export interface Order {
@@ -257,6 +282,9 @@ export interface Order {
   /** Orden manual dentro de cada columna del tablero (mayor = más arriba). */
   priority: number;
   paid: boolean;
+  /** Turno reservado: fecha y hora de inicio (ISO) y duración en minutos. */
+  appointmentAt?: string | null;
+  appointmentMin?: number;
   createdAt: string;
   updatedAt: string;
 }

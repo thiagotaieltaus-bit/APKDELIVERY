@@ -4,9 +4,10 @@ import { api } from '../../api';
 import { useConfirm } from '../../components/Confirm';
 import { Help } from '../../components/Help';
 import { PageHead } from '../../components/Layout';
+import { LivePreview, WithPreview } from '../../components/LivePreview';
 import { Button, EmptyState, Field, Modal, PageSkeleton, Segmented, Switch, useAsync, useToast } from '../../components/ui';
 import { DAY_NAMES, PAYMENT_LABEL, money, promoBadge, promoLive, promoText, todayISO, uid } from '../../lib/domain';
-import type { Category, PaymentMethodKey, Product, PromoKind, Promotion } from '../../lib/types';
+import type { BusinessSettings, Category, PaymentMethodKey, Product, PromoKind, Promotion } from '../../lib/types';
 import { PremiumOnly, usePanel } from './Panel';
 
 const KINDS: { kind: PromoKind; title: string; example: string; icon: typeof Tag; preset: Partial<Promotion> }[] = [
@@ -42,6 +43,7 @@ export default function Promotions() {
   const [pick, setPick] = useState(false);
   const promos = b.settings.promotions ?? [];
 
+  const listPatch = useMemo(() => ({ business: { settings: b.settings } }), [b.settings]);
   if (!premium) return <PremiumOnly what="Las promociones" />;
   if (!products || !cats.data) return <PageSkeleton />;
 
@@ -77,6 +79,7 @@ export default function Promotions() {
           </Button>
         }
       />
+      <WithPreview slug={b.slug} patch={listPatch}>
       {promos.length === 0 ? (
         <div className="card anim-in">
           <EmptyState
@@ -131,6 +134,7 @@ export default function Promotions() {
       <p className="muted small" style={{ marginTop: 14 }}>
         Cada producto recibe la mejor promoción que le corresponda (no se suman dos en el mismo producto). Las de “todo el pedido” se aplican después, sobre lo que queda.
       </p>
+      </WithPreview>
 
       {pick && (
         <Modal title="¿Qué promoción querés armar?" onClose={() => setPick(false)} wide>
@@ -155,6 +159,8 @@ export default function Promotions() {
       {edit && (
         <PromoEditor
           promo={edit}
+          slug={b.slug}
+          settings={b.settings}
           products={products}
           categories={cats.data}
           isNew={!promos.some((p) => p.id === edit.id)}
@@ -169,7 +175,7 @@ export default function Promotions() {
   );
 }
 
-function PromoEditor({ promo, products, categories, isNew, onClose, onSave }: { promo: Promotion; products: Product[]; categories: Category[]; isNew: boolean; onClose: () => void; onSave: (p: Promotion) => void }) {
+function PromoEditor({ promo, slug, settings, products, categories, isNew, onClose, onSave }: { promo: Promotion; slug: string; settings: BusinessSettings; products: Product[]; categories: Category[]; isNew: boolean; onClose: () => void; onSave: (p: Promotion) => void }) {
   const [p, setP] = useState(promo);
   const [busy, setBusy] = useState(false);
   const confirm = useConfirm();
@@ -177,6 +183,13 @@ function PromoEditor({ promo, products, categories, isNew, onClose, onSave }: { 
   const [scope, setScope] = useState<'all' | 'some'>(promo.productIds.length || promo.categoryIds.length ? 'some' : 'all');
   const dirty = JSON.stringify(p) !== JSON.stringify(promo) || isNew;
   const example = useMemo(() => exampleText(p, products), [p, products]);
+  // En el teléfono se ve la promoción como quedaría (activa), junto con las demás.
+  const patch = useMemo(() => {
+    const draft = { ...p, active: true, name: p.name || 'Tu promoción', ...(scope === 'all' || p.kind === 'order' ? { productIds: [], categoryIds: [] } : {}) };
+    const list = settings.promotions ?? [];
+    return { business: { settings: { ...settings, promotions: list.some((x) => x.id === p.id) ? list.map((x) => (x.id === p.id ? draft : x)) : [...list, draft] } } };
+  }, [p, scope, settings]);
+  const focusId = p.kind !== 'order' ? (products.find((x) => p.productIds.includes(x.id) || (x.categoryId && p.categoryIds.includes(x.categoryId)))?.id ?? undefined) : undefined;
 
   const error =
     !p.name.trim()
@@ -195,7 +208,7 @@ function PromoEditor({ promo, products, categories, isNew, onClose, onSave }: { 
   return (
     <Modal
       title={isNew ? 'Nueva promoción' : 'Editar promoción'}
-      wide
+      xwide
       onClose={onClose}
       canClose={() => (!dirty || isNew ? true : confirm({ title: 'Tenés cambios sin guardar', text: 'Si cerrás ahora, se pierden los cambios de esta promoción.', confirmLabel: 'Cerrar sin guardar', cancelLabel: 'Seguir editando', danger: true }))}
       footer={
@@ -219,6 +232,7 @@ function PromoEditor({ promo, products, categories, isNew, onClose, onSave }: { 
         </div>
       }
     >
+      <div className="editor-split">
       <div className="stack">
         <Field label="Nombre (lo ve el cliente)">
           <input className="input" value={p.name} maxLength={50} onChange={(e) => set({ name: e.target.value })} placeholder="Ej: 2x1 en empanadas" autoFocus />
@@ -330,6 +344,10 @@ function PromoEditor({ promo, products, categories, isNew, onClose, onSave }: { 
             </span>
           </div>
         )}
+      </div>
+      <aside className="editor-preview">
+        <LivePreview slug={slug} patch={patch} compact focusId={focusId} />
+      </aside>
       </div>
     </Modal>
   );

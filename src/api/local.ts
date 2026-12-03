@@ -2,12 +2,14 @@
 // Se activa cuando no hay variables de Supabase configuradas.
 
 import type { Api, CreatedOrder } from './api';
+import { bookingDays, bookingOf, freeSlots, isBooking, localToISO, serviceMinutes } from '../lib/booking';
 import {
   OrderError,
   accessState,
   addDays,
   diffDays,
   DEFAULT_PREPAY,
+  ORDER_RETENTION_DAYS,
   extendPaidUntil,
   hasPremium,
   isOpenNow,
@@ -68,7 +70,7 @@ interface DemoIntent {
   createdAt: string;
 }
 
-const KEY = 'pp_demo_db_v4';
+const KEY = 'pp_demo_db_v5';
 const SESSION_KEY = 'pp_demo_session';
 const CHANNEL = 'pp_demo_changes';
 
@@ -124,6 +126,9 @@ function normalize(d: Db): Db {
     o.promotions ??= [];
     o.priority ??= 0;
   }
+  // Igual que en el servidor: solo se guardan los pedidos de los últimos 30 días.
+  const limit = new Date(Date.now() - ORDER_RETENTION_DAYS * 86400000).toISOString();
+  d.orders = d.orders.filter((o) => o.createdAt >= limit || (o.appointmentAt ?? '') >= limit);
   return d;
 }
 
@@ -217,6 +222,7 @@ function addCatalog(d: Db, b: Business) {
         imageUrl: p.image ?? '',
         active: true,
         inStock: true,
+        ...(p.durationMin ? { durationMin: p.durationMin } : {}),
         position: pi,
         options: optionsFromTemplate(p.options),
       }),
@@ -278,11 +284,14 @@ function seed(): Db {
     { template: 'indumentaria', name: 'Ropa Demo', slug: 'ropa-demo', plan: 'basic' as const, paidUntil: addDays(today, 3), owner: 'ropa@demo.com', courtesy: true },
     { template: 'servicios', name: 'Almacén Demo', slug: 'almacen-demo', plan: 'basic' as const, paidUntil: addDays(today, -2), owner: 'almacen@demo.com' },
     { template: 'generico', name: 'Comercio Vencido', slug: 'vencido-demo', plan: 'basic' as const, paidUntil: addDays(today, -20), owner: 'vencido@demo.com' },
+    { template: 'turnos', name: 'Barbería Navaja', slug: 'barberia-demo', plan: 'premium' as const, paidUntil: addDays(today, 20), owner: 'barberia@demo.com' },
   ];
   for (const s of specs) {
     const b = makeBusiness({ ...s, whatsapp: '5491100000000', ownerEmail: s.owner, graceDays: 5 });
     // Las tiendas demo se pueden probar a cualquier hora.
     if (s.template === 'gastronomia') b.settings.hours = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), { open: true, ranges: [{ from: '08:00', to: '03:00' }] }]));
+    // La barbería usa horarios de verdad (los turnos se dan dentro del horario).
+    else if (s.template === 'turnos') b.settings.hours = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), { open: d !== 0, ranges: [{ from: '10:00', to: '20:00' }] }]));
     else b.settings.useHours = false;
     d.businesses.push(b);
     d.users.push({ id: uid(), email: s.owner, password: s.owner === DEMO_USERS.owner.email ? DEMO_USERS.owner.password : 'demo1234', role: 'owner', businessId: b.id });
@@ -356,6 +365,31 @@ function seed(): Db {
   sample(demo, 'Lucía Gómez', 0, 'new', 45, [{ productId: dp[0].id, quantity: 1, choices: [] }]);
   sample(demo, 'Martín Pérez', 1, 'preparing', 30, [{ productId: dp[0].id, quantity: 2, choices: [] }], { fulfillment: 'pickup' });
   sample(demo, 'Sofía Díaz', 2, 'delivered', 15, [{ productId: dp[0].id, quantity: 3, choices: [] }]);
+
+  // La barbería de ejemplo: turnos ya reservados para hoy y los próximos días.
+  const bb = d.businesses.find((x) => x.slug === 'barberia-demo')!;
+  bb.address = 'Thames 1650, Palermo';
+  bb.instagram = '@barberianavaja';
+  bb.tagline = 'Cortes clásicos y barba con toalla caliente';
+  const bp = d.products.filter((p) => p.businessId === bb.id);
+  const book = (name: string, service: string, dayOffset: number, time: string, i: number) => {
+    const date = addDays(today, dayOffset);
+    if (!bb.settings.hours[String(new Date(`${date}T12:00:00Z`).getUTCDay())]?.open) return;
+    const p = bp.find((x) => x.name === service)!;
+    d.counters[bb.id] = (d.counters[bb.id] ?? 0) + 1;
+    const created = new Date(Date.now() - (i + 1) * 3600000).toISOString();
+    d.orders.push({
+      id: uid(), businessId: bb.id, number: d.counters[bb.id], trackingToken: uid().replace(/-/g, '').slice(0, 16),
+      customerName: name, phone: '11' + String(50000000 + i * 1313), fulfillment: 'pickup', address: '', zoneName: '', timeSlot: '',
+      paymentMethod: 'cash', notes: '', items: [{ productId: p.id, name: p.name, quantity: 1, unitPrice: p.price, choices: [], lineTotal: p.price, note: '' }],
+      subtotal: p.price, discount: 0, promotions: [], deliveryFee: 0, total: p.price, status: 'new', priority: 0, paid: false,
+      appointmentAt: new Date(`${date}T${time}:00-03:00`).toISOString(), appointmentMin: p.durationMin ?? 30, createdAt: created, updatedAt: created,
+    });
+  };
+  [
+    ['Tomás R.', 'Corte', 1, '10:30'], ['Joaquín M.', 'Corte y barba', 1, '11:00'], ['Nicolás P.', 'Barba', 1, '15:00'],
+    ['Facundo L.', 'Corte', 2, '12:00'], ['Bruno S.', 'Corte y barba', 2, '17:00'], ['Mateo G.', 'Corte', 3, '10:00'],
+  ].forEach(([n, sv, off, t], i) => book(n as string, sv as string, off as number, t as string, i));
 
   // La pizzería de ejemplo: promociones, stock y un tablero con movimiento.
   const pz = d.businesses[1];
@@ -531,8 +565,21 @@ export function createLocalApi(): Api {
       const d = db();
       const b = d.businesses.find((x) => x.slug === slug);
       if (!b || !storeVisible(accessState(b))) throw new OrderError('La tienda no está disponible.');
-      if (!isOpenNow(b.settings)) throw new OrderError('La tienda está cerrada en este momento.');
+      const booking = isBooking(b.settings);
+      if (booking) input = { ...input, fulfillment: 'pickup', address: '', zoneId: '' };
+      else if (!isOpenNow(b.settings)) throw new OrderError('La tienda está cerrada en este momento.');
       validateCustomer(b.settings, input);
+      let appointment: { at: string; min: number } | null = null;
+      if (booking) {
+        const a = input.appointment;
+        if (!a?.date || !/^\d{2}:\d{2}$/.test(a.time ?? '')) throw new OrderError('Elegí el día y el horario del turno.');
+        const prods = d.products.filter((p) => p.businessId === b.id);
+        const min = serviceMinutes(input.items, prods, bookingOf(b.settings).stepMin);
+        const busy = d.orders.filter((o) => o.businessId === b.id && o.status !== 'cancelled' && o.appointmentAt).map((o) => ({ at: o.appointmentAt!, min: o.appointmentMin ?? 0 }));
+        if (!bookingDays(b.settings).includes(a.date) || !freeSlots(b.settings, a.date, min, busy).includes(a.time))
+          throw new OrderError('Ese horario ya no está disponible. Elegí otro.');
+        appointment = { at: localToISO(a.date, a.time), min };
+      }
       // Límite anti-spam: 3 pedidos por teléfono cada 2 minutos.
       const key = b.id + input.phone.replace(/\D/g, '');
       const recent = (recentByPhone.get(key) ?? []).filter((t) => Date.now() - t < 120000);
@@ -568,6 +615,8 @@ export function createLocalApi(): Api {
         status: 'new',
         priority: 0,
         paid: false,
+        appointmentAt: appointment?.at ?? null,
+        appointmentMin: appointment?.min ?? 0,
         createdAt: now(),
         updatedAt: now(),
       };
@@ -575,6 +624,16 @@ export function createLocalApi(): Api {
       restock(d, order, -1);
       save(d);
       return delay({ order, premium });
+    },
+    async bookingBusy(slug, from, to) {
+      const d = db();
+      const b = d.businesses.find((x) => x.slug === slug);
+      if (!b) return delay([]);
+      return delay(
+        d.orders
+          .filter((o) => o.businessId === b.id && o.status !== 'cancelled' && o.appointmentAt && o.appointmentAt >= from && o.appointmentAt < to)
+          .map((o) => ({ at: o.appointmentAt!, min: o.appointmentMin ?? 0 })),
+      );
     },
     async trackOrder(token) {
       const d = db();

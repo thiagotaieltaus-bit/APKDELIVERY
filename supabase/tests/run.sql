@@ -363,3 +363,86 @@ begin
   assert b.premium_until is null, 'alta premium: sin prueba';
 end $$;
 select 'PRUEBAS 0008 PASARON';
+
+-- Retención: la limpieza borra pedidos de más de 30 días sin devolver stock.
+do $$
+declare
+  v_b uuid;
+  v_p uuid;
+  v_n int;
+  v_left int;
+begin
+  select id into v_b from public.businesses where slug = 'comercio-a';
+  insert into public.products (business_id, name, price, track_stock, stock) values (v_b, 'Viejo', 100, true, 5) returning id into v_p;
+  insert into public.orders (business_id, number, customer_name, phone, fulfillment, payment_method, items, subtotal, total, created_at)
+  values (v_b, 9001, 'Viejo', '111', 'pickup', 'cash', jsonb_build_array(jsonb_build_object('productId', v_p, 'quantity', 2, 'stocked', true)), 200, 200, now() - interval '31 days');
+  v_n := public.purge_old_orders(30);
+  assert v_n >= 1, 'borra los pedidos viejos';
+  assert not exists (select 1 from public.orders where number = 9001 and business_id = v_b), 'el pedido viejo ya no está';
+  select stock into v_left from public.products where id = v_p;
+  assert v_left = 5, 'la limpieza no toca el stock';
+  assert exists (select 1 from public.orders where business_id = v_b), 'los pedidos recientes quedan';
+end $$;
+
+-- Turnos
+do $$
+declare
+  v_b uuid;
+  v_s uuid;
+  r jsonb;
+  v_day date := public.today_ar() + 2;
+  ok boolean;
+  v_busy jsonb;
+begin
+  insert into public.businesses (slug, name, plan, paid_until, whatsapp, settings)
+  select 'barberia-test', 'Barbería', 'basic', public.today_ar() + 30, '5491100000000',
+    settings || jsonb_build_object('useHours', true, 'closures', '[]'::jsonb, 'closedOn', null,
+      'booking', jsonb_build_object('enabled', true, 'stepMin', 30, 'capacity', 1, 'daysAhead', 14, 'minNoticeMin', 60),
+      'hours', (select jsonb_object_agg(d::text, jsonb_build_object('open', true, 'ranges', jsonb_build_array(jsonb_build_object('from', '10:00', 'to', '19:00')))) from generate_series(0, 6) d),
+      'delivery', jsonb_build_object('enabled', false, 'pickup', false, 'fee', 0, 'zones', '[]'::jsonb, 'minOrder', 0))
+  from public.businesses where slug = 'comercio-a'
+  returning id into v_b;
+  insert into public.products (business_id, name, price, duration_min) values (v_b, 'Corte', 8000, 45) returning id into v_s;
+  r := public.create_order('barberia-test', jsonb_build_object('customerName','Lucas','phone','1177770001','paymentMethod','cash',
+    'items', jsonb_build_array(jsonb_build_object('productId', v_s, 'quantity', 1)),
+    'appointment', jsonb_build_object('date', v_day, 'time', '15:00')));
+  assert (r -> 'order' ->> 'appointment_min')::int = 45, 'el turno dura lo que el servicio';
+  assert r -> 'order' ->> 'fulfillment' = 'pickup', 'el turno es en el local';
+  begin
+    perform public.create_order('barberia-test', jsonb_build_object('customerName','Otro','phone','1177770002','paymentMethod','cash',
+      'items', jsonb_build_array(jsonb_build_object('productId', v_s, 'quantity', 1)),
+      'appointment', jsonb_build_object('date', v_day, 'time', '15:30')));
+    ok := false;
+  exception when others then ok := sqlerrm like 'Ese horario ya no está disponible%';
+  end;
+  assert ok, 'no se pisan dos turnos';
+  r := public.create_order('barberia-test', jsonb_build_object('customerName','Otro','phone','1177770002','paymentMethod','cash',
+    'items', jsonb_build_array(jsonb_build_object('productId', v_s, 'quantity', 1)),
+    'appointment', jsonb_build_object('date', v_day, 'time', '16:00')));
+  assert r -> 'order' ->> 'appointment_at' is not null, 'el siguiente horario libre se puede reservar';
+  begin
+    perform public.create_order('barberia-test', jsonb_build_object('customerName','Tarde','phone','1177770003','paymentMethod','cash',
+      'items', jsonb_build_array(jsonb_build_object('productId', v_s, 'quantity', 1)),
+      'appointment', jsonb_build_object('date', v_day, 'time', '18:30')));
+    ok := false;
+  exception when others then ok := sqlerrm like 'Ese horario está fuera%';
+  end;
+  assert ok, 'el turno tiene que terminar dentro del horario';
+  begin
+    perform public.create_order('barberia-test', jsonb_build_object('customerName','Lejos','phone','1177770004','paymentMethod','cash',
+      'items', jsonb_build_array(jsonb_build_object('productId', v_s, 'quantity', 1)),
+      'appointment', jsonb_build_object('date', public.today_ar() + 30, 'time', '15:00')));
+    ok := false;
+  exception when others then ok := sqlerrm like 'Ese día no se puede reservar%';
+  end;
+  assert ok, 'no se reserva más allá de los días permitidos';
+  v_busy := public.booking_busy('barberia-test', now(), now() + interval '14 days');
+  assert jsonb_array_length(v_busy) = 2 and not (v_busy -> 0 ? 'customer_name'), 'booking_busy muestra solo horarios';
+  -- Capacidad 2: dos personas a la misma hora
+  update public.businesses set settings = jsonb_set(settings, '{booking,capacity}', '2') where id = v_b;
+  r := public.create_order('barberia-test', jsonb_build_object('customerName','Doble','phone','1177770005','paymentMethod','cash',
+    'items', jsonb_build_array(jsonb_build_object('productId', v_s, 'quantity', 1)),
+    'appointment', jsonb_build_object('date', v_day, 'time', '15:00')));
+  assert r -> 'order' ->> 'appointment_at' is not null, 'con 2 lugares se toman 2 turnos a la misma hora';
+end $$;
+select 'PRUEBAS 0009-0010 PASARON';

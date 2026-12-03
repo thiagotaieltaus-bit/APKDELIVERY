@@ -10,7 +10,12 @@ import type { Business, BusinessSettings } from '../../lib/types';
  * - Abierta → "Cerrar la tienda hoy" (con motivo opcional que ve el cliente).
  * - Cerrada (por horario, feriado o a mano) → "Abrir ahora": toma pedidos hasta las 23:59 o hasta que la cierres.
  */
-export function CloseTodayButton({ business: b, onChange, size }: { business: Business; onChange: (b: Business) => void; size?: 'sm' | 'lg' }) {
+/** Interruptor compacto para la barra de arriba: siempre a mano, en cualquier pantalla del panel. */
+export function OpenSwitch({ business, onChange }: { business: Business; onChange: (b: Business) => void }) {
+  return <CloseTodayButton business={business} onChange={onChange} compact />;
+}
+
+export function CloseTodayButton({ business: b, onChange, size, compact }: { business: Business; onChange: (b: Business) => void; size?: 'sm' | 'lg'; compact?: boolean }) {
   const toast = useToast();
   const [ask, setAsk] = useState<'close' | 'open' | null>(null);
   const [reason, setReason] = useState('');
@@ -39,9 +44,26 @@ export function CloseTodayButton({ business: b, onChange, size }: { business: Bu
     save(isOpenNow(cleared) ? cleared : { ...cleared, openOn: today }, 'Tienda abierta: ya recibe pedidos');
   };
 
+  const onSwitch = () => (open ? setAsk('close') : b.settings.closedOn === today ? reopen() : setAsk('open'));
+
   return (
     <>
-      {open ? (
+      {compact ? (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={open}
+          className={`open-switch ${open ? 'on' : 'off'}`}
+          onClick={onSwitch}
+          disabled={busy}
+          title={open ? 'Tu tienda recibe pedidos. Tocá para cerrarla por hoy.' : 'Tu tienda no recibe pedidos. Tocá para abrirla.'}
+        >
+          <span className="track">
+            <span className="knob" />
+          </span>
+          <span className="lbl">{open ? 'Abierta' : 'Cerrada'}</span>
+        </button>
+      ) : open ? (
         <Button variant="danger" size={size} onClick={() => setAsk('close')}>
           <DoorClosed /> Cerrar la tienda hoy
         </Button>

@@ -44,44 +44,45 @@ await page.getByRole('button', { name: 'Volver a abrir hoy' }).first().click();
 ok(await vis(page.getByText('Abierta ahora')), 'volver a abrir');
 
 // Feriado cargado y cambios sin guardar
-await nav('Configuración').click();
+await nav('Horarios y datos').click();
 await page.getByRole('button', { name: 'Agregar día cerrado' }).click();
 const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
 await page.locator('.closure-row input[type=date]').fill(tomorrow);
 await page.getByLabel('Motivo').fill('Feriado de prueba');
-await nav('Productos').click();
+await nav('Menú y precios').click();
 ok(await vis(dialog().getByText('Tenés cambios sin guardar')), 'al salir con cambios pide confirmar');
 await shot('p2-sin-guardar');
 await dialog().getByRole('button', { name: 'Seguir editando' }).click();
-ok(await vis(page.getByRole('heading', { name: 'Configuración' })), '"Seguir editando" se queda en la pantalla');
+ok(await vis(page.getByRole('heading', { name: 'Horarios y datos' })), '"Seguir editando" se queda en la pantalla');
 await page.getByRole('button', { name: 'Guardar cambios' }).click();
 await page.getByRole('button', { name: 'Todo guardado' }).waitFor();
 await nav('Inicio').click();
 ok(await vis(page.getByText('Feriado de prueba')), 'el feriado aparece en "Próximos días cerrados"');
 
 // Guardado parcial: sin WhatsApp se guarda igual y queda como pendiente crítico
-await nav('Configuración').click();
+await nav('Horarios y datos').click();
 await page.getByLabel('WhatsApp que recibe los pedidos').fill('');
 await page.getByRole('button', { name: 'Guardar cambios' }).click();
 ok(await vis(page.getByText('Guardado. Falta el WhatsApp completo para recibir pedidos')), 'se puede guardar a medias (sin WhatsApp)');
-ok(await vis(page.locator('.alert.bad').getByText(/pendiente crítico/)), 'aparece el aviso de pendientes críticos en todas las pantallas');
+ok(await vis(page.locator('.bo-nav .count-bubble.alert')), 'el menú marca los pendientes en Inicio (sin carteles en las demás pantallas)');
+ok(!(await page.locator('.alert.bad', { hasText: /pendiente crítico/ }).count()), 'los pendientes no se arrastran por las demás pantallas');
 await nav('Inicio').click();
 ok(await vis(page.locator('.issue.critical').getByText('Falta el WhatsApp que recibe los pedidos')), 'el inicio lista el pendiente crítico');
 await shot('p3-pendientes');
 await store.goto(`${BASE}/demo`);
 ok(await vis(store.getByText('Esta tienda todavía no recibe pedidos.')), 'sin WhatsApp la tienda no toma pedidos (no se pierden)');
-await nav('Configuración').click();
+await nav('Horarios y datos').click();
 await page.getByLabel('WhatsApp que recibe los pedidos').fill('5491100000000');
 await page.getByRole('button', { name: 'Guardar cambios' }).click();
 await page.getByRole('button', { name: 'Todo guardado' }).waitFor();
 
 // Productos: encabezados, $ y clic en cualquier parte de la fila
-await nav('Productos').click();
+await nav('Menú y precios').click();
 ok(await vis(page.locator('th', { hasText: 'Precio' })), 'la lista de productos tiene encabezados');
 ok(await vis(page.locator('.money-input span', { hasText: '$' })), 'el precio muestra el signo $');
 await page.locator('tr', { hasText: 'Producto de ejemplo' }).locator('td').nth(1).locator('.muted').click();
 ok(await vis(dialog().getByRole('button', { name: 'Guardar cambios' })), 'tocar la descripción abre la edición y el botón dice "Guardar cambios"');
-await dialog().getByLabel('Nombre').fill('Producto editado');
+await dialog().getByLabel('Nombre', { exact: true }).fill('Producto editado');
 await page.keyboard.press('Escape');
 ok(await vis(page.getByText('Si cerrás ahora, se pierden los cambios de este producto.')), 'cerrar la edición con cambios pide confirmar');
 await page.getByRole('button', { name: 'Seguir editando' }).click();
@@ -91,8 +92,8 @@ ok(await vis(page.locator('tr', { hasText: 'Producto editado' })), 'se guarda el
 // Navegación: volver y página principal
 await nav('Ventas').click();
 await page.getByRole('button', { name: 'Volver' }).click();
-ok(await vis(page.getByRole('heading', { name: 'Productos' })), 'el botón "Volver" regresa a la pantalla anterior');
-await page.locator('.bo-top').getByRole('link', { name: /Página principal/ }).click();
+ok(await vis(page.getByRole('heading', { name: 'Menú y precios' })), 'el botón "Volver" regresa a la pantalla anterior');
+await page.locator('.bo-user').getByRole('link', { name: /Página principal/ }).click();
 ok(await vis(page.getByRole('heading', { name: /Gestioná tus pedidos/ })), 'el botón "Página principal" lleva a la página de venta');
 ok(await vis(page.getByRole('link', { name: 'Mi panel' })), 'con sesión iniciada, la página principal ofrece volver al panel');
 

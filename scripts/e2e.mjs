@@ -86,13 +86,13 @@ await page.getByRole('dialog').waitFor({ state: 'detached' });
 await shot('06-aviso');
 
 // Seguimiento público
-const token = await page.evaluate((n) => JSON.parse(localStorage.getItem('pp_demo_db_v4')).orders.find((o) => String(o.number) === n && o.customerName === 'Cliente Prueba').trackingToken, orderNum);
+const token = await page.evaluate((n) => JSON.parse(localStorage.getItem('pp_demo_db_v5')).orders.find((o) => String(o.number) === n && o.customerName === 'Cliente Prueba').trackingToken, orderNum);
 await m.goto(`${BASE}/demo/pedido/${token}`);
 ok(await vis(m.locator('.tp-step.current').getByText('Aceptado')), 'la página de seguimiento muestra "Aceptado"');
 await shot('07-seguimiento', m);
 
 // Cambiar precio desde el panel
-await page.getByRole('link', { name: /Productos/ }).click();
+await page.getByRole('link', { name: /Menú y precios/ }).click();
 const priceInput = page.locator('tr', { hasText: 'Producto de ejemplo' }).getByLabel('Precio');
 await priceInput.fill('12345');
 await priceInput.press('Enter');
@@ -102,7 +102,7 @@ await m.goto(`${BASE}/demo`);
 await m.getByRole('button', { name: 'Volver a la tienda' }).click(); // la confirmación del pedido queda visible un rato
 ok(await vis(m.getByText(/12\.345/)), 'el precio editado se ve en la tienda');
 
-await page.getByRole('link', { name: /Configuración/ }).click();
+await page.getByRole('link', { name: /Horarios y datos/ }).click();
 await shot('09-mi-tienda');
 await page.getByRole('link', { name: /Apariencia/ }).click();
 await page.waitForTimeout(500);
@@ -161,7 +161,7 @@ await page.waitForURL(/\/panel/);
 await page.locator('.bo-nav').getByRole('link', { name: /Pedidos/ }).click();
 ok(await vis(page.getByText('es parte de Premium')), 'un comercio Básico ve la invitación a Premium en vez del tablero');
 await page.getByRole('link', { name: /Plan y pago/ }).click();
-ok(await vis(page.getByText('Cómo pagar')), 'la página de membresía del comercio carga');
+ok(await vis(page.getByText('Plan actual')), 'la página de membresía del comercio carga');
 await shot('17-membresia-comercio');
 
 // 6. Sin desbordes horizontales en celular

@@ -87,7 +87,7 @@ export default function NewBusiness() {
       <PageHead title="Nuevo cliente" sub="Elegí de qué parte, completá los datos y queda la tienda funcionando. Después ajustás todo desde su panel." />
       <form className="stack" style={{ maxWidth: 820 }} onSubmit={submit}>
         <section className="card stack anim-in">
-          <StepTitle n={1} icon={<LayoutTemplate />} title="Punto de partida" sub="Elegí una plantilla por rubro. Todas comparten el mismo diseño y funciones." />
+          <StepTitle n={1} icon={<LayoutTemplate />} title="Rubro" sub="Define textos, productos de ejemplo y si toma pedidos o da turnos. El estilo (cómo se ve) se cambia después." />
           <div className="grid2">
             {TEMPLATES.map((t) => (
               <label key={t.key} className={`choice ${source === `tpl:${t.key}` ? 'on' : ''}`}>
@@ -103,7 +103,7 @@ export default function NewBusiness() {
               </label>
             ))}
           </div>
-          <HelpNote title="¿Plantilla o copia?">La plantilla arranca con productos de ejemplo del rubro. Copiar un cliente sirve cuando el nuevo es parecido a uno que ya armaste: se copian diseño, horarios y catálogo.</HelpNote>
+          <HelpNote title="¿Rubro o copia?">El rubro arranca con productos de ejemplo del rubro. Copiar un cliente sirve cuando el nuevo es parecido a uno que ya armaste: se copian diseño, horarios y catálogo.</HelpNote>
           <Field label="…o copiar un cliente existente (diseño, configuración y catálogo)">
             <select className="input" value={isDup ? source : ''} onChange={(e) => setSource(e.target.value || 'tpl:generico')}>
               <option value="">— No copiar —</option>
@@ -155,7 +155,7 @@ export default function NewBusiness() {
                 </Field>
               </div>
               <div className="field">
-                <span>Colores (opcional, si no usa los de la plantilla)</span>
+                <span>Colores (opcional, si no usa los del rubro)</span>
                 <div className="row">
                   {PALETTES.map((p, i) => (
                     <button

@@ -1,9 +1,9 @@
-import { Ban, Download, FileSpreadsheet, Receipt, TrendingUp, Wallet } from 'lucide-react';
+import { Archive, ArrowLeft, Ban, Download, FileSpreadsheet, Receipt, TrendingUp, Wallet } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { api } from '../../api';
 import { PageHead } from '../../components/Layout';
 import { Button, PageSkeleton, formatDateTime, useAsync, useToast } from '../../components/ui';
-import { PAYMENT_LABEL, addDays, money, orderStatusLabel, todayISO } from '../../lib/domain';
+import { ORDER_RETENTION_DAYS, PAYMENT_LABEL, addDays, money, orderStatusLabel, todayISO } from '../../lib/domain';
 import { buildReport, dayStart, reportSheets } from '../../lib/report';
 import { PremiumOnly, usePanel } from './Panel';
 
@@ -13,7 +13,7 @@ export default function Stats() {
   return <StatsView />;
 }
 
-type RangeKey = 'today' | 'yesterday' | '7' | '30' | 'month' | 'lastmonth' | 'custom';
+type RangeKey = 'today' | 'yesterday' | 'day' | '7' | '30' | 'month' | 'custom';
 
 const RANGES: { key: RangeKey; label: string }[] = [
   { key: 'today', label: 'Hoy' },
@@ -21,12 +21,14 @@ const RANGES: { key: RangeKey; label: string }[] = [
   { key: '7', label: '7 días' },
   { key: '30', label: '30 días' },
   { key: 'month', label: 'Este mes' },
-  { key: 'lastmonth', label: 'Mes pasado' },
+  { key: 'day', label: 'Un día' },
   { key: 'custom', label: 'Elegir fechas' },
 ];
 
-function rangeDays(key: RangeKey, today: string, custom: { from: string; to: string }): [string, string] {
+function rangeDays(key: RangeKey, today: string, custom: { from: string; to: string }, day: string): [string, string] {
   switch (key) {
+    case 'day':
+      return [day, day];
     case 'today':
       return [today, today];
     case 'yesterday':
@@ -37,38 +39,53 @@ function rangeDays(key: RangeKey, today: string, custom: { from: string; to: str
       return [addDays(today, -29), today];
     case 'month':
       return [today.slice(0, 8) + '01', today];
-    case 'lastmonth': {
-      const first = today.slice(0, 8) + '01';
-      const last = addDays(first, -1);
-      return [last.slice(0, 8) + '01', last];
-    }
     default:
       return custom.from <= custom.to ? [custom.from, custom.to] : [custom.to, custom.from];
   }
 }
 
 const shortDay = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+const weekdayLong = (d: string) => ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][new Date(`${d}T12:00:00Z`).getUTCDay()];
 const weekdayShort = (d: string) => ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][new Date(`${d}T12:00:00Z`).getUTCDay()];
 
 function StatsView() {
-  const { business: b } = usePanel();
+  const { business: b, setBusiness } = usePanel();
   const toast = useToast();
   const today = todayISO();
+  // Solo hay pedidos de los últimos 30 días (ver migración de retención).
+  const minDay = addDays(today, -(ORDER_RETENTION_DAYS - 1));
+  const clamp = (d: string) => (d < minDay ? minDay : d > today ? today : d);
   const [key, setKey] = useState<RangeKey>('7');
-  const [custom, setCustom] = useState({ from: today.slice(0, 8) + '01', to: today });
+  const [back, setBack] = useState<RangeKey | null>(null);
+  const [custom, setCustom] = useState({ from: clamp(today.slice(0, 8) + '01'), to: today });
+  const [day, setDay] = useState(today);
   const [exporting, setExporting] = useState(false);
-  const [from, to] = rangeDays(key, today, custom);
+  const [rf, rt] = rangeDays(key, today, custom, day);
+  const [from, to] = [clamp(rf), clamp(rt)];
+  const lastExport = b.settings.lastExport;
+  const exportAge = lastExport ? Math.round((Date.parse(today) - Date.parse(lastExport)) / 86400000) : null;
+  const openDay = (d: string) => {
+    setBack(key);
+    setDay(d);
+    setKey('day');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const { data, loading } = useAsync(() => api.listOrders(b.id, { from: dayStart(from), to: dayStart(addDays(to, 1)), limit: 20000 }), [b.id, from, to]);
   const r = useMemo(() => (data ? buildReport(data, from, to) : null), [data, from, to]);
 
-  async function exportExcel() {
-    if (!r) return;
+  /** Descarga el Excel del período elegido, o de otro (ej. el respaldo de los 30 días). */
+  async function exportExcel(range?: [string, string]) {
+    if (!r && !range) return;
     setExporting(true);
     try {
+      const [f, t] = range ?? [from, to];
+      const rep = range ? buildReport(await api.listOrders(b.id, { from: dayStart(f), to: dayStart(addDays(t, 1)), limit: 20000 }), f, t) : r!;
       const { buildXlsx, downloadBlob } = await import('../../lib/xlsx');
-      const name = `${b.slug}-ventas-${from}${from === to ? '' : `-al-${to}`}.xlsx`;
-      downloadBlob(buildXlsx(reportSheets(r, b)), name);
+      const name = `${b.slug}-ventas-${f}${f === t ? '' : `-al-${t}`}.xlsx`;
+      downloadBlob(buildXlsx(reportSheets(rep, b)), name);
       toast('Excel descargado');
+      // Se recuerda la fecha del último respaldo para avisar cuando haga falta otro.
+      if (b.settings.lastExport !== today) api.updateBusiness(b.id, { settings: { ...b.settings, lastExport: today } }).then(setBusiness, () => {});
     } catch {
       toast('No se pudo armar el Excel. Probá de nuevo.', 'bad');
     } finally {
@@ -83,9 +100,9 @@ function StatsView() {
     <>
       <PageHead
         title="Ventas"
-        sub="Lo que facturaste, día por día. Descargalo en Excel para tu contador."
+        sub="Lo que facturaste, día por día. Tocá un día para ver su detalle."
         actions={
-          <Button variant="primary" onClick={exportExcel} loading={exporting} disabled={!r}>
+          <Button variant="primary" onClick={() => exportExcel()} loading={exporting} disabled={!r}>
             <Download /> Descargar Excel
           </Button>
         }
@@ -93,25 +110,59 @@ function StatsView() {
       <div className="range-bar">
         <div className="day-chips range-chips">
           {RANGES.map((x) => (
-            <button key={x.key} type="button" className={key === x.key ? 'on' : ''} onClick={() => setKey(x.key)}>
+            <button
+              key={x.key}
+              type="button"
+              className={key === x.key ? 'on' : ''}
+              onClick={() => {
+                setBack(null);
+                setKey(x.key);
+              }}
+            >
               {x.label}
             </button>
           ))}
         </div>
-        {key === 'custom' ? (
+        {key === 'day' ? (
+          <div className="range-dates">
+            {back && (
+              <button type="button" className="btn sm" onClick={() => (setKey(back), setBack(null))}>
+                <ArrowLeft /> Volver
+              </button>
+            )}
+            <label>
+              Día
+              <input className="input" type="date" value={day} min={minDay} max={today} onChange={(e) => e.target.value && setDay(e.target.value)} />
+            </label>
+            <span className="muted small">{weekdayLong(day)}</span>
+          </div>
+        ) : key === 'custom' ? (
           <div className="range-dates">
             <label>
               Desde
-              <input className="input" type="date" value={custom.from} max={today} onChange={(e) => e.target.value && setCustom({ ...custom, from: e.target.value })} />
+              <input className="input" type="date" value={custom.from} min={minDay} max={today} onChange={(e) => e.target.value && setCustom({ ...custom, from: e.target.value })} />
             </label>
             <label>
               Hasta
-              <input className="input" type="date" value={custom.to} max={today} onChange={(e) => e.target.value && setCustom({ ...custom, to: e.target.value })} />
+              <input className="input" type="date" value={custom.to} min={minDay} max={today} onChange={(e) => e.target.value && setCustom({ ...custom, to: e.target.value })} />
             </label>
           </div>
         ) : (
           <span className="muted small">{from === to ? `${shortDay(from)}/${from.slice(0, 4)}` : `Del ${shortDay(from)} al ${shortDay(to)}/${to.slice(0, 4)}`}</span>
         )}
+      </div>
+
+      <div className={`retention ${exportAge === null || exportAge >= 25 ? 'warn' : ''}`}>
+        <Archive />
+        <div className="grow">
+          <strong>Guardamos tus pedidos de los últimos {ORDER_RETENTION_DAYS} días.</strong> Cada día se borra el más viejo. Para tener tu historial completo, descargá el Excel al menos una vez por mes y guardalo: el respaldo queda a tu cargo.
+          <div className="small" style={{ marginTop: 3 }}>
+            {exportAge === null ? 'Todavía no descargaste ningún respaldo.' : exportAge === 0 ? 'Último respaldo: hoy.' : `Último respaldo: hace ${exportAge} ${exportAge === 1 ? 'día' : 'días'}.`}
+          </div>
+        </div>
+        <Button size="sm" onClick={() => exportExcel([minDay, today])} loading={exporting}>
+          <Download /> Descargar respaldo de 30 días
+        </Button>
       </div>
 
       {loading || !r ? (
@@ -141,9 +192,11 @@ function StatsView() {
                   </thead>
                   <tbody>
                     {[...r.days].reverse().map((d) => (
-                      <tr key={d.day} className={d.orders ? '' : 'zero'}>
+                      <tr key={d.day} className={`clickable ${d.orders ? '' : 'zero'}`} onClick={() => openDay(d.day)} title="Ver el detalle de este día">
                         <td>
-                          <span className="wd">{weekdayShort(d.day)}</span> {shortDay(d.day)}
+                          <button type="button" className="link-btn day-link" onClick={() => openDay(d.day)}>
+                            <span className="wd">{weekdayShort(d.day)}</span> {shortDay(d.day)}
+                          </button>
                         </td>
                         <td className="num">{d.orders}{d.cancelled ? <span className="muted small"> (+{d.cancelled} canc.)</span> : null}</td>
                         <td className="num strong">{money(d.total)}</td>
@@ -261,7 +314,7 @@ function StatsView() {
                 ranking de productos, medios de pago, promociones, horarios y días con más ventas, y tus clientes. Se abre con Excel, Google Sheets o el celular.
               </p>
             </div>
-            <Button onClick={exportExcel} loading={exporting}>
+            <Button onClick={() => exportExcel()} loading={exporting}>
               <Download /> Descargar
             </Button>
           </div>

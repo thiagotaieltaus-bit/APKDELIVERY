@@ -44,7 +44,7 @@ ok(await vis(page.getByText('Ley 25.326')), 'página de privacidad con la Ley 25
 await page.goto(`${BASE}/login`);
 await page.getByRole('button', { name: /administrador/ }).click();
 await page.getByRole('heading', { name: 'Para vos hoy' }).waitFor();
-const bizId = await page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v4')).businesses.find((b) => b.slug === 'pizzeria-demo').id);
+const bizId = await page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v5')).businesses.find((b) => b.slug === 'pizzeria-demo').id);
 await page.goto(`${BASE}/panel/apariencia?b=${bizId}`);
 await page.getByRole('heading', { name: 'Apariencia' }).waitFor();
 await preview().locator('.store-card h1').waitFor();
@@ -97,7 +97,7 @@ ok(await vis(page.getByText('Email del dueño actualizado')), 'se cambia el emai
 // Vista previa al editar un producto
 await page.goto(`${BASE}/panel/productos?b=${bizId}`);
 await page.getByRole('button', { name: 'Muzzarella', exact: true }).click();
-await page.getByRole('dialog').getByLabel('Nombre').fill('Muzzarella especial');
+await page.getByRole('dialog').getByLabel('Nombre', { exact: true }).fill('Muzzarella especial');
 await page.waitForTimeout(500);
 ok(await vis(page.frameLocator('.editor-preview iframe').getByText('Muzzarella especial')), 'vista previa en vivo al editar un producto');
 await shot('l6-editor-producto');

@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { createBrowserRouter, Route, RouterProvider, Routes, useLocation } from 'react-router-dom';
+import { createBrowserRouter, Route, RouterProvider, Routes, ScrollRestoration, useLocation } from 'react-router-dom';
 import { api } from './api';
 import { ConfirmProvider } from './components/Confirm';
 import { ErrorBoundary, lazyPage } from './components/Errors';
@@ -20,6 +20,8 @@ function Root() {
   const loc = useLocation();
   return (
     <ToastProvider>
+      {/* Cada página nueva arranca arriba de todo; "atrás" vuelve a donde estabas. */}
+      <ScrollRestoration getKey={(l) => l.pathname} />
       <AuthProvider>
         <ConfirmProvider>
           <ErrorBoundary resetKey={loc.pathname}>

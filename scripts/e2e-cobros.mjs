@@ -17,7 +17,7 @@ const ok = (cond, msg) => {
   if (!cond) throw new Error('FALLÓ: ' + msg);
   console.log('✓', msg);
 };
-const db = () => page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v4')));
+const db = () => page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v5')));
 // PNG de 1x1 para simular la captura del comprobante
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
@@ -35,6 +35,8 @@ async function logout() {
 await login('owner');
 const before = (await db()).businesses.find((b) => b.slug === 'demo').paidUntil;
 await page.goto(`${BASE}/panel/plan`);
+ok(await vis(page.getByText('Estás al día')), 'Plan y pago muestra el estado de la membresía');
+await page.getByRole('button', { name: 'Pagar por adelantado' }).click();
 await page.getByRole('radio', { name: /3 meses/ }).click();
 ok(await vis(page.getByRole('button', { name: /Pagar \$\s?82\.650 con Mercado Pago/ })), 'el total se calcula por meses con descuento (3 × $29.000 − 5 %)');
 ok(await vis(page.getByText(/ahorrás \$\s?4\.350/)), 'muestra cuánto ahorra');
@@ -51,6 +53,7 @@ await shot('c2-acreditado');
 
 // 2. Pago rechazado en Mercado Pago no acredita
 await page.goto(`${BASE}/panel/plan`);
+await page.getByRole('button', { name: 'Pagar por adelantado' }).click();
 await page.getByRole('button', { name: /con Mercado Pago/ }).click();
 await page.waitForURL(/demo-mercadopago/);
 await page.getByRole('button', { name: 'Simular pago rechazado' }).click();
@@ -58,27 +61,29 @@ await page.waitForURL(/pago=error/);
 ok(await vis(page.getByText('El pago no se completó.')), 'un pago rechazado muestra el aviso y no acredita');
 ok((await db()).businesses.find((b) => b.slug === 'demo').paidUntil === after, 'el vencimiento no cambió');
 
-// 3. Informar una transferencia desde Ualá con comprobante
+// 3. Informar una transferencia con comprobante
+await page.getByRole('button', { name: 'Pagar por adelantado' }).click();
 await page.getByRole('button', { name: /Ya transferí/ }).click();
-await page.getByRole('dialog').getByRole('button', { name: 'Ualá' }).click();
 await page.getByRole('dialog').getByLabel('N° de operación (opcional)').fill('UALA-778');
 await page.getByRole('dialog').locator('input[type=file]').setInputFiles({ name: 'comprobante.png', mimeType: 'image/png', buffer: PNG });
 await shot('c3-informar');
-await page.getByRole('dialog').getByRole('button', { name: 'Enviar para revisar' }).click();
-ok(await vis(page.getByText('Pago informado. Te avisamos cuando se acredite.')), 'el comercio informa la transferencia');
+await page.getByRole('dialog').getByRole('button', { name: 'Enviar comprobante' }).click();
+ok(await vis(page.getByText('Comprobante enviado. Te avisamos cuando se acredite.')), 'el comercio envía el comprobante');
 ok(await vis(page.locator('.report-row').getByText('En revisión')), 'queda "En revisión" en su panel');
+ok(await vis(page.getByText('Pendiente de verificación')), 'el paso 4 queda pendiente hasta que se verifique');
 // y otro desde MODO, sin comprobante, que se va a rechazar
+await page.getByRole('dialog').waitFor({ state: 'detached' });
 await page.getByRole('button', { name: /Ya transferí/ }).click();
-await page.getByRole('dialog').getByRole('button', { name: 'MODO' }).click();
-await page.getByRole('dialog').getByRole('button', { name: 'Enviar para revisar' }).click();
-await page.getByText('Pago informado. Te avisamos cuando se acredite.').first().waitFor();
+await page.getByRole('dialog').getByLabel('N° de operación (opcional)').fill('MODO-123');
+await page.getByRole('dialog').getByRole('button', { name: 'Enviar comprobante' }).click();
+await page.getByText('Comprobante enviado. Te avisamos cuando se acredite.').first().waitFor();
 await logout();
 
 // 4. El administrador confirma
 await login('admin');
 ok(await vis(page.getByText(/2 pagos informados para confirmar/)), '"Para vos hoy" avisa los pagos para confirmar');
 await page.goto(`${BASE}/admin/pagos`);
-const ualaRow = page.locator('.review-row', { hasText: 'Ualá' });
+const ualaRow = page.locator('.review-row', { hasText: 'UALA-778' });
 await ualaRow.getByRole('button', { name: 'Comprobante' }).click();
 ok(await vis(page.getByRole('dialog').getByRole('img', { name: 'Comprobante de pago' })), 'el administrador ve el comprobante');
 await shot('c4-comprobante');
@@ -86,7 +91,7 @@ await page.keyboard.press('Escape');
 await page.getByRole('dialog').waitFor({ state: 'detached' });
 await ualaRow.getByRole('button', { name: 'Aprobar' }).click();
 ok(await vis(page.getByText(/Pago de \$\s?29\.000 acreditado/)), 'aprobar acredita el pago');
-const modoRow = page.locator('.review-row', { hasText: 'MODO' });
+const modoRow = page.locator('.review-row', { hasText: 'MODO-123' });
 await modoRow.getByRole('button', { name: 'Rechazar' }).click();
 await page.getByRole('dialog').getByLabel('Motivo (lo ve el cliente)').fill('No llegó la transferencia');
 await page.getByRole('dialog').getByRole('button', { name: 'Rechazar pago' }).click();

@@ -1,10 +1,10 @@
-import { Bike, Check, ChefHat, ClipboardCheck, MessageCircle, PackageCheck, PackageSearch, Store as StoreIcon, XCircle } from 'lucide-react';
+import { Bike, CalendarDays, Check, ChefHat, ClipboardCheck, MessageCircle, PackageCheck, PackageSearch, Store as StoreIcon, XCircle } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api';
 import { ScooterArt } from '../../components/Illustrations';
 import { formatTime, timeAgo, useAsync, useNow } from '../../components/ui';
-import { ORDER_FLOW, PAYMENT_LABEL, money, orderStatusLabel, waLink } from '../../lib/domain';
+import { ORDER_FLOW, PAYMENT_LABEL, money, orderStatusLabel, turnoLabel, waLink } from '../../lib/domain';
 import type { OrderStatus } from '../../lib/types';
 import { themeClass, themeStyle } from './theme';
 import './store.css';
@@ -49,14 +49,25 @@ export default function TrackingPage() {
   const o = data.order;
   const idx = ORDER_FLOW.indexOf(o.status);
   const icons = [ClipboardCheck, Check, ChefHat, o.fulfillment === 'pickup' ? StoreIcon : Bike, PackageCheck];
-  const headline = o.status === 'on_the_way' && o.fulfillment === 'pickup' ? '¡Tu pedido está listo para retirar!' : HEADLINE[o.status];
+  const turno = o.appointmentAt ? turnoLabel(o.appointmentAt, o.appointmentMin ?? 0) : '';
+  const headline = turno
+    ? o.status === 'cancelled'
+      ? 'Tu turno fue cancelado'
+      : o.status === 'delivered'
+        ? '¡Gracias por venir!'
+        : o.status === 'new'
+          ? 'Tu turno está reservado'
+          : '¡Tu turno está confirmado!'
+    : o.status === 'on_the_way' && o.fulfillment === 'pickup'
+      ? '¡Tu pedido está listo para retirar!'
+      : HEADLINE[o.status];
 
   return (
     <div className={themeClass(data.theme)} style={themeStyle(data.theme)}>
       <div className="track-head">
         <div className="store-wrap" style={{ maxWidth: 560, padding: 0 }}>
           <div className="small" style={{ opacity: 0.85, fontFamily: 'var(--font)' }}>
-            {data.businessName} · Pedido #{o.number}
+            {data.businessName} · {turno ? 'Turno' : 'Pedido'} #{o.number}
           </div>
           <h1 style={{ color: '#fff', margin: '0.3rem 0 0', animation: 'fade-up .4s both' }} key={o.status}>
             {headline}
@@ -73,7 +84,15 @@ export default function TrackingPage() {
         <div className="card track-card anim-pop">
           {o.status === 'cancelled' ? (
             <div className="alert bad">
-              <XCircle /> Este pedido fue cancelado. Si tenés dudas, escribile al comercio.
+              <XCircle /> {turno ? 'Este turno fue cancelado y el horario quedó libre.' : 'Este pedido fue cancelado.'} Si tenés dudas, escribile al comercio.
+            </div>
+          ) : turno ? (
+            <div className="track-turno">
+              <CalendarDays />
+              <div>
+                <div className="muted xs">Tu turno</div>
+                <strong>{turno}</strong>
+              </div>
             </div>
           ) : (
             <>
@@ -128,13 +147,13 @@ export default function TrackingPage() {
               <span className="tabular">{money(o.total)}</span>
             </div>
             <div className="row muted" style={{ marginTop: 6 }}>
-              <span className="chip">{o.fulfillment === 'delivery' ? `Entrega en ${o.address}` : 'Retiro en el local'}</span>
+              <span className="chip">{turno ? 'En el local' : o.fulfillment === 'delivery' ? `Entrega en ${o.address}` : 'Retiro en el local'}</span>
               <span className="chip">{PAYMENT_LABEL[o.paymentMethod]}</span>
               {o.paid && <span className="badge ok">Pagado</span>}
               <span className="chip">Pedido a las {formatTime(o.createdAt)}</span>
             </div>
           </div>
-          <a className="btn wa block lg" style={{ marginTop: 18 }} href={waLink(data.whatsapp, `Hola, consulto por mi pedido #${o.number}`)} target="_blank" rel="noreferrer">
+          <a className="btn wa block lg" style={{ marginTop: 18 }} href={waLink(data.whatsapp, turno ? `Hola, consulto por mi turno #${o.number} (${turno})` : `Hola, consulto por mi pedido #${o.number}`)} target="_blank" rel="noreferrer">
             <MessageCircle className="i-pop" /> Consultar por WhatsApp
           </a>
           <Link className="btn ghost block" to={`/${data.businessSlug}`} style={{ marginTop: 8 }}>

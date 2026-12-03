@@ -59,6 +59,8 @@ const toProduct = (r: Row): Product => ({
   inStock: r.in_stock,
   trackStock: !!r.track_stock,
   stock: r.stock ?? 0,
+  // undefined si la base todavía no tiene la columna (migración de turnos sin correr)
+  durationMin: r.duration_min ?? undefined,
   position: r.position,
   options: r.options ?? [],
 });
@@ -74,6 +76,7 @@ const fromProduct = (p: Product) => ({
   in_stock: p.inStock,
   track_stock: !!p.trackStock,
   stock: Math.max(0, Math.floor(p.stock ?? 0)),
+  ...(p.durationMin !== undefined ? { duration_min: Math.max(0, Math.floor(p.durationMin)) } : {}),
   position: p.position,
   options: p.options,
 });
@@ -100,6 +103,8 @@ const toOrder = (r: Row): Order => ({
   status: r.status,
   priority: r.priority ?? 0,
   paid: r.paid,
+  appointmentAt: r.appointment_at ?? null,
+  appointmentMin: r.appointment_min ?? 0,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
@@ -232,6 +237,10 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       const data = check(await sb.rpc('create_order', { p_slug: slug, p_input: input })) as Row;
       return { order: toOrder(data.order), premium: data.premium };
     },
+    async bookingBusy(slug, from, to) {
+      const data = check(await sb.rpc('booking_busy', { p_slug: slug, p_from: from, p_to: to })) as Row[] | null;
+      return (data ?? []).map((x) => ({ at: x.at, min: x.min }));
+    },
     async trackOrder(token) {
       const data = check(await sb.rpc('track_order', { p_token: token })) as Row | null;
       if (!data) return null;
@@ -299,7 +308,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
     },
     subscribeOrders(businessId, onChange) {
       const ch = sb
-        .channel(`orders-${businessId}`)
+        .channel(`orders-${businessId}-${Math.random().toString(36).slice(2, 10)}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `business_id=eq.${businessId}` }, () => onChange())
         .subscribe();
       // Respaldo por si se corta la conexión en tiempo real.
@@ -379,6 +388,10 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
           },
         }),
       ) as Row;
+      // Duración de los servicios de ejemplo (plantilla de turnos)
+      if (input.withSampleData)
+        for (const p of t.catalog.flatMap((c) => c.products).filter((x) => x.durationMin))
+          await sb.from('products').update({ duration_min: p.durationMin }).eq('business_id', row.id).eq('name', p.name);
       try {
         if (input.ownerEmail.trim()) await callAdminUsers({ action: 'create_owner', businessId: row.id, email: input.ownerEmail, password: input.ownerPassword });
       } catch (e) {

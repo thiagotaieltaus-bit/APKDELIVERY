@@ -64,6 +64,8 @@ export function prepayPrice(monthly: number, months: number, discounts: Record<s
 }
 
 export const DEFAULT_PREPAY: Record<string, number> = { '3': 5, '6': 10, '12': 15 };
+/** Días de pedidos que se guardan (el servidor borra los más viejos todos los días). */
+export const ORDER_RETENTION_DAYS = 30;
 
 /** La tienda pública solo se muestra en estos estados. */
 export function storeVisible(state: AccessState): boolean {
@@ -391,7 +393,7 @@ export function priceOrder(products: Product[], settings: BusinessSettings, inpu
       deliveryFee = settings.delivery.fee;
     }
     if (subtotal < settings.delivery.minOrder) throw new OrderError(`El pedido mínimo para envío es ${money(settings.delivery.minOrder)}.`);
-  } else if (!settings.delivery.pickup) {
+  } else if (!settings.delivery.pickup && !settings.booking?.enabled) {
     throw new OrderError('Este comercio no tiene retiro en el local.');
   }
   return { items, subtotal, discount: promo.discount, promotions: promo.promotions, deliveryFee, total: subtotal - promo.discount + deliveryFee, zoneName };
@@ -401,7 +403,9 @@ export function priceOrder(products: Product[], settings: BusinessSettings, inpu
 export function validateCustomer(settings: BusinessSettings, input: OrderInput): void {
   if (input.customerName.trim().length < 2) throw new OrderError('Escribí tu nombre.');
   if (input.phone.replace(/\D/g, '').length < 8) throw new OrderError('Escribí un teléfono válido.');
-  if (input.fulfillment === 'delivery' && input.address.trim().length < 4) throw new OrderError('Escribí la dirección de entrega.');
+  if (settings.booking?.enabled) {
+    if (!input.appointment?.date || !input.appointment.time) throw new OrderError('Elegí el día y el horario del turno.');
+  } else if (input.fulfillment === 'delivery' && input.address.trim().length < 4) throw new OrderError('Escribí la dirección de entrega.');
   if (!settings.paymentMethods[input.paymentMethod]) throw new OrderError('Elegí un medio de pago.');
   if (settings.orderFields.timeSlot === 'required' && !input.timeSlot) throw new OrderError('Elegí una franja horaria.');
   if (settings.orderFields.notes === 'required' && !input.notes.trim()) throw new OrderError('Completá las notas del pedido.');
@@ -435,9 +439,22 @@ export function trackingUrl(slug: string, token: string): string {
 }
 
 /** Mensaje que el cliente envía al comercio al confirmar. */
+const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+/** "Jueves 12/12, 15:30 a 16:15" (hora de Argentina, UTC-3). */
+export function turnoLabel(iso: string, min: number): string {
+  const loc = (ms: number) => new Date(ms - 3 * 3600000).toISOString();
+  const start = Date.parse(iso);
+  const a = loc(start);
+  const wd = WEEKDAYS[new Date(`${a.slice(0, 10)}T12:00:00Z`).getUTCDay()];
+  const end = min ? ` a ${loc(start + min * 60000).slice(11, 16)}` : '';
+  return `${wd[0].toUpperCase()}${wd.slice(1)} ${a.slice(8, 10)}/${a.slice(5, 7)}, ${a.slice(11, 16)}${end}`;
+}
+
 export function orderWhatsAppText(business: Business, order: Order, premium: boolean): string {
   const lines: string[] = [];
-  lines.push(`*Pedido #${order.number}* — ${business.name}`);
+  const appt = order.appointmentAt ? turnoLabel(order.appointmentAt, order.appointmentMin ?? 0) : '';
+  lines.push(appt ? `*Turno #${order.number}* — ${business.name}` : `*Pedido #${order.number}* — ${business.name}`);
+  if (appt) lines.push(`📅 ${appt}`);
   lines.push('');
   for (const it of order.items) {
     lines.push(`• ${it.quantity} x ${it.name} — ${money(it.lineTotal)}`);
@@ -452,7 +469,7 @@ export function orderWhatsAppText(business: Business, order: Order, premium: boo
   lines.push('');
   lines.push(`Nombre: ${order.customerName}`);
   lines.push(`Teléfono: ${order.phone}`);
-  lines.push(order.fulfillment === 'delivery' ? `Entrega: ${order.address}` : 'Retiro en el local');
+  if (!appt) lines.push(order.fulfillment === 'delivery' ? `Entrega: ${order.address}` : 'Retiro en el local');
   if (order.timeSlot) lines.push(`Horario: ${order.timeSlot}`);
   lines.push(`Pago: ${PAYMENT_LABEL[order.paymentMethod]}`);
   if (order.notes) lines.push(`Notas: ${order.notes}`);

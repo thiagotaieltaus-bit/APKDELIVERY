@@ -5,7 +5,7 @@ import { FONTS, fullTheme, inkFor } from '../pages/store/theme';
 import type { Theme } from '../lib/types';
 
 /** Teléfono con la tienda real que muestra al instante los cambios sin guardar. */
-export function LivePreview({ slug, patch, compact }: { slug: string; patch: PreviewPatch; compact?: boolean }) {
+export function LivePreview({ slug, patch, compact, focusId }: { slug: string; patch: PreviewPatch; compact?: boolean; /** Producto a mostrar (se desplaza hasta él). */ focusId?: string }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const patchRef = useRef(patch);
   useEffect(() => {
@@ -17,13 +17,25 @@ export function LivePreview({ slug, patch, compact }: { slug: string; patch: Pre
   useEffect(() => {
     send();
   }, [patch, send]);
+  const focusRef = useRef(focusId);
+  const focus = useCallback(() => {
+    if (focusRef.current) ref.current?.contentWindow?.postMessage({ type: `${PREVIEW_MSG}-focus`, id: focusRef.current }, location.origin);
+  }, []);
+  useEffect(() => {
+    focusRef.current = focusId;
+    const t = setTimeout(focus, 250);
+    return () => clearTimeout(t);
+  }, [focusId, focus]);
   useEffect(() => {
     const on = (e: MessageEvent) => {
-      if (e.origin === location.origin && e.data?.type === `${PREVIEW_MSG}-ready` && e.source === ref.current?.contentWindow) send();
+      if (e.origin === location.origin && e.data?.type === `${PREVIEW_MSG}-ready` && e.source === ref.current?.contentWindow) {
+        send();
+        setTimeout(focus, 400);
+      }
     };
     window.addEventListener('message', on);
     return () => window.removeEventListener('message', on);
-  }, [send]);
+  }, [send, focus]);
   return (
     <div className="live-preview">
       <div className="spread nowrap" style={{ width: '100%' }}>

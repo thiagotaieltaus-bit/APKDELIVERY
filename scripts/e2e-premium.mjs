@@ -23,11 +23,11 @@ const ok = (cond, msg) => {
   if (!cond) throw new Error('FALLÓ: ' + msg);
   console.log('✓', msg);
 };
-const db = () => page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v4')));
+const db = () => page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v5')));
 const setDb = (fn) => page.evaluate((src) => {
-  const d = JSON.parse(localStorage.getItem('pp_demo_db_v4'));
+  const d = JSON.parse(localStorage.getItem('pp_demo_db_v5'));
   new Function('d', src)(d);
-  localStorage.setItem('pp_demo_db_v4', JSON.stringify(d));
+  localStorage.setItem('pp_demo_db_v5', JSON.stringify(d));
 }, fn);
 const pizza = async () => (await db()).businesses.find((b) => b.slug === 'pizzeria-demo');
 
@@ -125,7 +125,7 @@ await shot('x4-cocina');
 
 // Ventas: Excel
 await page.goto(`${BASE}/panel/ventas`);
-await page.getByRole('button', { name: '30 días' }).click();
+await page.getByRole('button', { name: '30 días', exact: true }).click();
 const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Descargar Excel/ }).click()]);
 const file = await dl.path();
 const bytes = readFileSync(file);

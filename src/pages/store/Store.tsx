@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  CalendarDays,
   Banknote,
   Bike,
   Check,
@@ -22,13 +23,17 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
+import { bookingDays, bookingOf, durationLabel, freeSlots, isBooking, localToISO, serviceMinutes, weekdayOf } from '../../lib/booking';
 import { SuccessCheck } from '../../components/Illustrations';
 import { WhatsAppIcon } from '../../components/WhatsApp';
 import { Button, Field, Modal, useAsync } from '../../components/ui';
 import {
   DAY_NAMES,
+  addDays,
+  todayISO,
+  turnoLabel,
   PAYMENT_HINT,
   applyPromotions,
   available,
@@ -54,7 +59,7 @@ import {
   validateCustomer,
   waLink,
 } from '../../lib/domain';
-import type { Business, Category, Order, OrderInput, OrderItem, PaymentMethodKey, Product, Promotion, PublicStore } from '../../lib/types';
+import type { Business, BusinessSettings, Category, Order, OrderInput, OrderItem, PaymentMethodKey, Product, Promotion, PublicStore } from '../../lib/types';
 
 /** Cambios sin guardar que manda el panel para la vista previa en vivo. */
 export interface PreviewPatch {
@@ -246,13 +251,38 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
   const tabsRef = useRef<HTMLDivElement>(null);
   const spyLock = useRef(0);
   const ready = b.whatsapp.replace(/\D/g, '').length >= 10; // sin WhatsApp no hay a dónde mandar el pedido
-  const isOpen = isOpenNow(b.settings) && ready;
+  const booking = isBooking(b.settings);
+  // Con turnos se reserva para otro momento: se puede reservar aunque ahora esté cerrado.
+  const isOpen = (booking || isOpenNow(b.settings)) && ready;
   const closure = closureToday(b.settings);
   const nextOpen = isOpen ? null : nextOpenLabel(b.settings);
   const premium = store.premium;
   const promos = useMemo(() => livePromos(store), [store]);
   const avail = (p: Product) => available(p, premium);
   const igUrl = instagramUrl(b.instagram);
+  const show = { hours: true, delivery: true, pickup: true, address: true, instagram: true, ...b.settings.header };
+  const loc = useLocation();
+  const navigate = useNavigate();
+  // Llegó desde Geskko (por ejemplo, "Probar la tienda de ejemplo"): botón para volver.
+  const fromGeskko = !preview && (loc.state as { from?: string } | null)?.from === 'geskko';
+  const [emptyCart, setEmptyCart] = useState(false);
+
+  // Vista previa del panel: mostrar el producto que se está editando.
+  useEffect(() => {
+    if (!preview) return;
+    const on = (e: MessageEvent) => {
+      if (e.origin !== location.origin || e.data?.type !== `${PREVIEW_MSG}-focus`) return;
+      const el = document.querySelector<HTMLElement>(`[data-pid="${e.data.id}"]`);
+      if (!el) return;
+      // Solo se mueve la tienda (scrollIntoView movería también la pantalla del panel)
+      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2 + el.offsetHeight / 2, behavior: 'smooth' });
+      el.classList.remove('focus-flash');
+      void el.offsetWidth;
+      el.classList.add('focus-flash');
+    };
+    window.addEventListener('message', on);
+    return () => window.removeEventListener('message', on);
+  }, [preview]);
 
   useEffect(() => writeJson(cartKey, cart), [cart, cartKey]);
 
@@ -340,53 +370,59 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
   return (
     <div className={themeClass(b.theme)} style={themeStyle(b.theme)}>
       <div className="hero">{b.coverUrl && <div className="img" style={{ backgroundImage: `url("${b.coverUrl}")` }} />}</div>
+      {fromGeskko && (
+        <button className="store-back" onClick={() => navigate(-1)}>
+          <ArrowLeft /> Volver a Geskko
+        </button>
+      )}
       <div className="store-wrap">
         <div className="store-card">
           {b.logoUrl ? <img className="store-logo" src={b.logoUrl} alt={`Logo de ${b.name}`} /> : <div className="store-logo">{b.name.slice(0, 1)}</div>}
           <div className="grow">
             <div className="spread" style={{ alignItems: 'flex-start' }}>
               <h1 className="grow">{b.name}</h1>
-              {igUrl && (
+              {show.instagram && igUrl && (
                 <a className="ig-btn" href={igUrl} target="_blank" rel="noreferrer" aria-label={`Instagram de ${b.name}`} title={`@${instagramUser(b.instagram)} en Instagram`}>
                   <Instagram />
                 </a>
               )}
-              <span className={`status-pill ${isOpen ? 'open' : 'closed'}`}>
-                <span className="dot" /> {isOpen ? 'Abierto' : 'Cerrado'}
-              </span>
+              {booking ? (
+                <span className="status-pill open">
+                  <CalendarDays size={13} /> Turnos online
+                </span>
+              ) : (
+                <span className={`status-pill ${isOpen ? 'open' : 'closed'}`}>
+                  <span className="dot" /> {isOpen ? 'Abierto' : 'Cerrado'}
+                </span>
+              )}
             </div>
             {b.tagline && (
               <p className="muted" style={{ margin: 0, fontFamily: 'var(--font)' }}>
                 {b.tagline}
               </p>
             )}
-            <div className="store-chips">
-              {b.settings.useHours && (
-                <button className="store-chip" onClick={() => setShowHours(true)}>
-                  <Clock /> Horarios
-                </button>
-              )}
-              {b.settings.delivery.enabled && (
-                <span className="store-chip">
-                  <Bike /> Envío{b.settings.delivery.zones.length ? ' por zonas' : b.settings.delivery.fee ? ` ${money(b.settings.delivery.fee)}` : ' sin cargo'}
-                </span>
-              )}
-              {b.settings.delivery.pickup && (
-                <span className="store-chip">
-                  <StoreIcon /> Retiro en el local
-                </span>
-              )}
-              {b.address && (
-                <span className="store-chip">
-                  <MapPin /> {b.address}
-                </span>
-              )}
-              {igUrl && (
-                <a className="store-chip ig" href={igUrl} target="_blank" rel="noreferrer">
-                  <Instagram /> @{instagramUser(b.instagram)}
-                </a>
-              )}
-            </div>
+          </div>
+          <div className="store-chips">
+            {show.hours && b.settings.useHours && (
+              <button className="store-chip" onClick={() => setShowHours(true)}>
+                <Clock /> Horarios
+              </button>
+            )}
+            {!booking && show.delivery && b.settings.delivery.enabled && (
+              <span className="store-chip">
+                <Bike /> Envío{b.settings.delivery.zones.length ? ' por zonas' : b.settings.delivery.fee ? ` ${money(b.settings.delivery.fee)}` : ' sin cargo'}
+              </span>
+            )}
+            {!booking && show.pickup && b.settings.delivery.pickup && (
+              <span className="store-chip">
+                <StoreIcon /> Retiro en el local
+              </span>
+            )}
+            {show.address && b.address && (
+              <span className="store-chip">
+                <MapPin /> {b.address}
+              </span>
+            )}
           </div>
         </div>
 
@@ -437,6 +473,10 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
               </div>
             )}
             {(q || sections.length <= 1) && <div className="grow" />}
+            <button className={`nav-cart ${count ? 'has' : ''} ${bump ? 'bump' : ''}`} onClick={() => (count ? setShowCart(true) : setEmptyCart(true))} aria-label={count ? `Carrito: ${count} ${count === 1 ? 'producto' : 'productos'}` : 'Carrito vacío'} title="Carrito">
+              <ShoppingBag />
+              {count > 0 && <b>{count}</b>}
+            </button>
             <div className={`store-search ${searchOpen || q ? 'open' : ''}`}>
               <Search />
               <input
@@ -475,7 +515,7 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
                   const base = p.price + minDelta(p);
                   const off = promoPrice(promo, base);
                   return (
-                    <button key={p.id} className="m-item" onClick={() => setOpen(p)} disabled={!ok}>
+                    <button key={p.id} data-pid={p.id} className="m-item" onClick={() => setOpen(p)} disabled={!ok}>
                       <div className="grow">
                         <div className="m-line">
                           <span className="p-name">{p.name}</span>
@@ -494,6 +534,7 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
                           </span>
                         </div>
                         {p.description && <div className="p-desc">{p.description}</div>}
+                        {booking && !!p.durationMin && <div className="p-dur"><Clock /> {durationLabel(p.durationMin)}</div>}
                         {ok && left !== null && left <= 5 && <div className="p-left">¡Quedan {left}!</div>}
                       </div>
                       {ok && (
@@ -516,7 +557,7 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
                 const base = p.price + minDelta(p);
                 const off = promoPrice(promo, base);
                 return (
-                  <button key={p.id} className="p-card" style={{ '--i': Math.min(i, 8) } as React.CSSProperties} onClick={() => setOpen(p)} disabled={!ok}>
+                  <button key={p.id} data-pid={p.id} className="p-card" style={{ '--i': Math.min(i, 8) } as React.CSSProperties} onClick={() => setOpen(p)} disabled={!ok}>
                     <div className="p-img">
                       {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" /> : <div className="ph">{p.name.slice(0, 1)}</div>}
                       {inCart > 0 && <span className="in-cart">{inCart} en tu pedido</span>}
@@ -526,6 +567,7 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
                     <div className="p-body">
                       <div className="p-name">{p.name}</div>
                       {p.description && <div className="p-desc">{p.description}</div>}
+                      {booking && !!p.durationMin && <div className="p-dur"><Clock /> {durationLabel(p.durationMin)}</div>}
                       {ok && left !== null && left <= 5 && <div className="p-left">¡Quedan {left}!</div>}
                       <div className="p-foot">
                         <div className="p-price">
@@ -574,6 +616,7 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
           promo={productPromo(promos, open)}
           left={stockLeft(open, premium)}
           inCart={qtyByProduct.get(open.id) ?? 0}
+          products={products}
           canAdd={isOpen}
           closedLabel={ready ? nextOpen : "Todavía no recibe pedidos"}
           onClose={() => setOpen(null)}
@@ -609,6 +652,18 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
             window.open(waLink(b.whatsapp, orderWhatsAppText(b, res.order, res.premium)), '_blank');
           }}
         />
+      )}
+      {emptyCart && (
+        <Modal title="Tu pedido" onClose={() => setEmptyCart(false)}>
+          <div className="empty-cart">
+            <ShoppingBag />
+            <strong>Todavía no agregaste nada</strong>
+            <span className="muted">Tocá un producto para sumarlo a tu pedido. Acá vas a ver lo que elegiste y el total.</span>
+            <Button variant="primary" onClick={() => setEmptyCart(false)}>
+              Ver el {b.settings.labels.catalog.toLowerCase()}
+            </Button>
+          </div>
+        </Modal>
       )}
       {showHours && (
         <Modal title="Horarios" icon={<div className="icon-tile sm tone-slate"><Clock /></div>} onClose={() => setShowHours(false)}>
@@ -649,6 +704,7 @@ function ProductSheet({
   promo,
   left,
   inCart,
+  products,
   canAdd,
   closedLabel,
   onClose,
@@ -658,6 +714,7 @@ function ProductSheet({
   promo: Promotion | null;
   left: number | null;
   inCart: number;
+  products: Product[];
   canAdd: boolean;
   closedLabel: string | null;
   onClose: () => void;
@@ -669,6 +726,17 @@ function ProductSheet({
   const [note, setNote] = useState('');
   const [missing, setMissing] = useState<string | null>(null);
   const total = linePrice(p, { choices, quantity: qty });
+  const unit = linePrice(p, { choices, quantity: 1 });
+  // Descuento que suma esta línea con la promo del producto (contando lo que ya está en el pedido).
+  const disc = (n: number) => (promo && promo.kind !== 'order' && n > 0 ? applyPromotions([{ productId: p.id, name: p.name, quantity: n, unitPrice: unit, choices: [], lineTotal: unit * n, note: '' }], products, [promo], 'cash').discount : 0);
+  const lineOff = disc(inCart + qty) - disc(inCart);
+  const units = inCart + qty;
+  const promoHint =
+    promo?.kind === 'nxm' && units % promo.buy !== 0
+      ? `Sumá ${promo.buy - (units % promo.buy)} más y ${promo.buy - promo.pay === 1 ? 'una te sale gratis' : `${promo.buy - promo.pay} te salen gratis`}.`
+      : promo?.kind === 'second' && units % 2 === 1
+        ? `Sumá 1 más y la 2da te sale ${promo.percent >= 100 ? 'gratis' : `${promo.percent} % más barata`}.`
+        : '';
 
   function add() {
     const miss = p.options.find((g) => g.required && !g.choices.some((c) => choices.includes(c.id)));
@@ -702,7 +770,8 @@ function ProductSheet({
               <>
                 <span>Agregar</span>
                 <span className="tabular" style={{ marginLeft: 'auto' }}>
-                  {money(total)}
+                  {lineOff > 0 && <s className="btn-old">{money(total)}</s>}
+                  {money(total - lineOff)}
                 </span>
               </>
             ) : (
@@ -725,7 +794,14 @@ function ProductSheet({
       </p>
       {promo && (
         <div className="sheet-promo">
-          <Tag /> <strong>{promo.name}:</strong> {promoText(promo)}. Se descuenta solo en el pedido.
+          <Tag />
+          <div>
+            <strong>{promo.name}</strong>
+            <span>
+              {promoText(promo)}.{' '}
+              {lineOff > 0 ? `Ahorrás ${money(lineOff)} con esta cantidad.` : promoHint || 'Se descuenta sola en el pedido.'}
+            </span>
+          </div>
         </div>
       )}
       {left !== null && left <= 10 && <p className="p-left" style={{ margin: '0 0 10px' }}>Quedan {left} unidades{inCart ? ` (ya tenés ${inCart} en tu pedido)` : ''}.</p>}
@@ -806,13 +882,14 @@ function CheckoutSheet({
 }) {
   const { business: b, products } = store;
   const s = b.settings;
+  const booking = isBooking(s);
   const saved = readJson<Customer>('pp_customer', { customerName: '', phone: '', address: '' });
   const payments = (Object.keys(PAYMENT_LABEL) as PaymentMethodKey[]).filter((k) => s.paymentMethods[k]);
   const [step, setStep] = useState<'cart' | 'data'>('cart');
   const [form, setForm] = useState<Omit<OrderInput, 'items'>>({
     customerName: saved.customerName,
     phone: saved.phone,
-    fulfillment: s.delivery.enabled ? 'delivery' : 'pickup',
+    fulfillment: s.delivery.enabled && !s.booking?.enabled ? 'delivery' : 'pickup',
     address: saved.address,
     zoneId: s.delivery.zones[0]?.id ?? '',
     timeSlot: s.orderFields.timeSlot !== 'off' ? (s.timeSlots[0] ?? '') : '',
@@ -876,7 +953,7 @@ function CheckoutSheet({
 
   return (
     <Modal
-      title={step === 'cart' ? 'Tu pedido' : 'Tus datos'}
+      title={step === 'cart' ? (booking ? 'Tu reserva' : 'Tu pedido') : booking ? 'Elegí tu turno' : 'Tus datos'}
       onClose={onClose}
       footer={
         step === 'cart' ? (
@@ -907,13 +984,13 @@ function CheckoutSheet({
     >
       <div className="steps">
         <div className={`s on`}>
-          <b>1</b> Pedido
+          <b>1</b> {booking ? 'Servicios' : 'Pedido'}
         </div>
         <div className="line" style={{ '--w': step === 'data' ? '100%' : '0%' } as React.CSSProperties}>
           <i />
         </div>
         <div className={`s ${step === 'data' ? 'on' : ''}`}>
-          <b>2</b> Datos y envío
+          <b>2</b> {booking ? 'Día y horario' : 'Datos y envío'}
         </div>
       </div>
 
@@ -981,7 +1058,16 @@ function CheckoutSheet({
         </>
       ) : (
         <div className="stack anim-in">
-          {s.delivery.enabled && s.delivery.pickup && (
+          {booking && (
+            <BookingPicker
+              slug={b.slug}
+              settings={s}
+              duration={serviceMinutes(input.items, products, bookingOf(s).stepMin)}
+              value={form.appointment}
+              onChange={(v) => set('appointment', v)}
+            />
+          )}
+          {!booking && s.delivery.enabled && s.delivery.pickup && (
             <div className="pick-grid">
               <button type="button" className={`pick ${form.fulfillment === 'delivery' ? 'on' : ''}`} onClick={() => set('fulfillment', 'delivery')}>
                 <Bike />
@@ -1007,7 +1093,7 @@ function CheckoutSheet({
               <input className="input" type="tel" autoComplete="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="11 2345 6789" />
             </Field>
           </div>
-          {form.fulfillment === 'delivery' && (
+          {!booking && form.fulfillment === 'delivery' && (
             <>
               {s.delivery.zones.length > 0 && (
                 <Field label="Zona de envío">
@@ -1025,7 +1111,7 @@ function CheckoutSheet({
               </Field>
             </>
           )}
-          {s.orderFields.timeSlot !== 'off' && s.timeSlots.length > 0 && (
+          {!booking && s.orderFields.timeSlot !== 'off' && s.timeSlots.length > 0 && (
             <div className="field">
               <span>Horario{s.orderFields.timeSlot === 'optional' ? ' (opcional)' : ''}</span>
               <div className="slot-chips">
@@ -1047,7 +1133,7 @@ function CheckoutSheet({
                     <Ico />
                     <span>
                       {PAYMENT_LABEL[k]}
-                      <small>{PAYMENT_HINT[k]}</small>
+                      <small>{booking && k === 'cash' ? 'Pagás en el local' : PAYMENT_HINT[k]}</small>
                     </span>
                   </button>
                 );
@@ -1089,7 +1175,7 @@ function CheckoutSheet({
           )}
           {s.orderFields.notes !== 'off' && (
             <Field label={`Notas${s.orderFields.notes === 'optional' ? ' (opcional)' : ''}`}>
-              <textarea className="input" value={form.notes} maxLength={500} onChange={(e) => set('notes', e.target.value)} placeholder="Timbre, referencias, con cuánto pagás…" />
+              <textarea className="input" value={form.notes} maxLength={500} onChange={(e) => set('notes', e.target.value)} placeholder={booking ? "Algo que tengamos que saber (opcional)" : "Timbre, referencias, con cuánto pagás…"} />
             </Field>
           )}
           <div className="totals">
@@ -1138,18 +1224,23 @@ function Done({ business: b, order, premium, onBack }: { business: Business; ord
       <div style={{ display: 'grid', placeItems: 'center' }}>
         <SuccessCheck />
       </div>
-      <h1 style={{ marginTop: 14, animation: 'fade-up .4s .2s both' }}>¡Pedido #{order.number} listo!</h1>
+      <h1 style={{ marginTop: 14, animation: 'fade-up .4s .2s both' }}>{order.appointmentAt ? `¡Turno #${order.number} reservado!` : `¡Pedido #${order.number} listo!`}</h1>
+      {order.appointmentAt && (
+        <p className="done-appt" style={{ animation: 'fade-up .4s .22s both' }}>
+          <CalendarDays /> {turnoLabel(order.appointmentAt, order.appointmentMin ?? 0)}
+        </p>
+      )}
       <p className="muted" style={{ animation: 'fade-up .4s .25s both', fontFamily: 'var(--font)' }}>
         Último paso: <strong>enviá el mensaje por WhatsApp</strong> para que {b.name} lo reciba.
       </p>
       <div className="ticket">
         <div className="spread">
           <div>
-            <div className="muted xs">Pedido</div>
+            <div className="muted xs">{order.appointmentAt ? 'Turno' : 'Pedido'}</div>
             <strong>#{order.number}</strong>
           </div>
           <div style={{ textAlign: 'right' }}>
-            <div className="muted xs">{order.fulfillment === 'delivery' ? 'Envío' : 'Retiro'}</div>
+            <div className="muted xs">{order.appointmentAt ? 'En el local' : order.fulfillment === 'delivery' ? 'Envío' : 'Retiro'}</div>
             <strong>{PAYMENT_LABEL[order.paymentMethod]}</strong>
           </div>
         </div>
@@ -1183,7 +1274,7 @@ function Done({ business: b, order, premium, onBack }: { business: Business; ord
       </div>
       <div className="stack">
         <a className="btn wa lg block wa-pulse" href={link} target="_blank" rel="noreferrer">
-          <WhatsAppIcon size={20} /> Enviar pedido por WhatsApp
+          <WhatsAppIcon size={20} /> {order.appointmentAt ? 'Enviar reserva por WhatsApp' : 'Enviar pedido por WhatsApp'}
         </a>
         {order.paymentMethod === 'mercadopago' && /^https:\/\//i.test(b.settings.paymentLink ?? '') && (
           <a className="btn primary lg block" href={b.settings.paymentLink} target="_blank" rel="noreferrer">
@@ -1192,12 +1283,67 @@ function Done({ business: b, order, premium, onBack }: { business: Business; ord
         )}
         {premium && (
           <a className="btn lg block" href={trackingUrl(b.slug, order.trackingToken)}>
-            Seguir mi pedido
+            {order.appointmentAt ? 'Ver mi turno' : 'Seguir mi pedido'}
           </a>
         )}
         <button className="btn ghost" onClick={onBack}>
           Volver a la tienda
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** Turnos: el cliente elige el día y uno de los horarios libres. */
+function BookingPicker({ slug, settings, duration, value, onChange }: { slug: string; settings: BusinessSettings; duration: number; value?: { date: string; time: string }; onChange: (v: { date: string; time: string } | undefined) => void }) {
+  const days = useMemo(() => bookingDays(settings), [settings]);
+  const [day, setDay] = useState(value?.date ?? days[0] ?? '');
+  // La respuesta viene marcada con su día: al cambiar de día nunca se usan los ocupados del día anterior.
+  const busy = useAsync(async () => ({ day, list: day ? await api.bookingBusy(slug, localToISO(day, '00:00'), localToISO(addDays(day, 1), '00:00')) : [] }), [slug, day]);
+  const slots = busy.data?.day === day ? freeSlots(settings, day, duration, busy.data.list) : null;
+  const WD = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+  if (!days.length) return <div className="alert warn">Por ahora no hay días disponibles para reservar.</div>;
+  return (
+    <div className="booking">
+      <div className="field">
+        <span>
+          Día <small className="muted">· tu turno dura {durationLabel(duration)}</small>
+        </span>
+        <div className="day-pick" role="radiogroup" aria-label="Día del turno">
+          {days.map((d) => (
+            <button
+              key={d}
+              type="button"
+              role="radio"
+              aria-checked={day === d}
+              className={day === d ? 'on' : ''}
+              onClick={() => {
+                setDay(d);
+                if (value?.date !== d) onChange(undefined);
+              }}
+            >
+              <small>{d === todayISO() ? 'Hoy' : WD[weekdayOf(d)]}</small>
+              <b>{Number(d.slice(8, 10))}</b>
+              <small>{['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][Number(d.slice(5, 7)) - 1]}</small>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="field">
+        <span>Horario</span>
+        {!slots ? (
+          <div className="muted small">Buscando horarios libres…</div>
+        ) : slots.length === 0 ? (
+          <div className="muted small">No quedan horarios libres este día. Probá con otro.</div>
+        ) : (
+          <div className="slot-chips" role="radiogroup" aria-label="Horario del turno">
+            {slots.map((t) => (
+              <button key={t} type="button" role="radio" aria-checked={value?.date === day && value.time === t} className={value?.date === day && value.time === t ? 'on' : ''} onClick={() => onChange({ date: day, time: t })}>
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

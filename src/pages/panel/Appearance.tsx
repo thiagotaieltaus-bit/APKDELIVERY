@@ -5,7 +5,7 @@ import { api } from '../../api';
 import { Help, HelpNote } from '../../components/Help';
 import { PageHead } from '../../components/Layout';
 import { StyleThumb, WithPreview } from '../../components/LivePreview';
-import { Button, Field, ImageInput, Modal, Segmented, useAsync, useAuth, useToast } from '../../components/ui';
+import { Button, Field, ImageInput, Modal, Segmented, useAsync, useToast } from '../../components/ui';
 import { STYLE_CATEGORIES, allStyles, sameTheme } from '../../lib/styles';
 import type { CardStyle, FontKey, PlatformSettings, StylePreset, Theme } from '../../lib/types';
 import { uid } from '../../lib/domain';
@@ -33,8 +33,7 @@ const LAYOUTS: { value: CardStyle; label: string; icon: React.ReactNode }[] = [
 ];
 
 export default function Appearance() {
-  const { business: b, setBusiness } = usePanel();
-  const { session } = useAuth();
+  const { business: b, setBusiness, asAdmin } = usePanel();
   const toast = useToast();
   const platform = useAsync(() => api.getPlatform(), []);
   const [theme, setTheme] = useState<Theme>(fullTheme(b.theme));
@@ -43,7 +42,7 @@ export default function Appearance() {
   const [busy, setBusy] = useState(false);
   const [cat, setCat] = useState(STYLE_CATEGORIES.some((c) => c.key === b.template) ? b.template : 'generico');
   const [saveAs, setSaveAs] = useState(false);
-  const isAdmin = session?.role === 'superadmin';
+  const isAdmin = asAdmin;
 
   const styles = useMemo(() => allStyles(platform.data?.styles), [platform.data]);
   const dirty = !sameTheme(theme, fullTheme(b.theme)) || logo !== b.logoUrl || cover !== b.coverUrl;

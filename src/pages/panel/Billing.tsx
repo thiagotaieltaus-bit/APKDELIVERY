@@ -1,19 +1,57 @@
-import { CalendarClock, Check, CheckCircle2, Clock, Copy, CreditCard, Crown, FileUp, Landmark, Receipt, Send, ShieldCheck, XCircle } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { api } from '../../api';
-import { compressImage } from '../../api/supabase';
-import { Help, HelpNote } from '../../components/Help';
-import { PageHead } from '../../components/Layout';
-import { Button, EmptyState, Field, Modal, PageSkeleton, Ring, StateBadge, formatDate, formatDateLong, useAsync, useToast } from '../../components/ui';
-import { WhatsAppIcon } from '../../components/WhatsApp';
-import { diffDays, money, prepayPrice, todayISO, waLink } from '../../lib/domain';
-import type { PaymentReport, Plan, PlatformSettings } from '../../lib/types';
-import { usePanel } from './Panel';
+import {
+  CalendarClock,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  CreditCard,
+  Crown,
+  FileUp,
+  Receipt,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  XCircle,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { api } from "../../api";
+import { compressImage } from "../../api/supabase";
+import { Help, HelpNote } from "../../components/Help";
+import { PageHead } from "../../components/Layout";
+import {
+  Button,
+  EmptyState,
+  Field,
+  Modal,
+  PageSkeleton,
+  formatDate,
+  formatDateLong,
+  useAsync,
+  useToast,
+} from "../../components/ui";
+import { WhatsAppIcon } from "../../components/WhatsApp";
+import {
+  diffDays,
+  money,
+  prepayPrice,
+  todayISO,
+  waLink,
+} from "../../lib/domain";
+import type {
+  MembershipPayment as Payment,
+  PaymentReport,
+  Plan,
+  PlatformSettings,
+} from "../../lib/types";
+import { usePanel } from "./Panel";
 
-const METHOD: Record<string, string> = { transfer: 'Transferencia', mercadopago: 'Mercado Pago', cash: 'Efectivo', other: 'Otro' };
-/** Apps y bancos desde donde se puede transferir a un alias en Argentina. */
-export const PAY_APPS = ['Mercado Pago', 'Ualá', 'Naranja X', 'MODO', 'Brubank', 'Cuenta DNI', 'Personal Pay', 'Lemon', 'Prex', 'Homebanking de mi banco', 'Otra'];
+const METHOD: Record<string, string> = {
+  transfer: "Transferencia",
+  mercadopago: "Mercado Pago",
+  cash: "Efectivo",
+  other: "Otro",
+};
 
 function readBefore(id: string): string | null {
   try {
@@ -31,15 +69,28 @@ export default function Billing() {
   const [copied, setCopied] = useState(false);
   const [paying, setPaying] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const { data, setData } = useAsync(() => Promise.all([api.listPlans(), api.getPlatform(), api.listMyPayments(b.id), api.listPaymentReports(b.id)]), [b.id, b.paidUntil]);
-  const ret = params.get('pago');
+  const [plansOpen, setPlansOpen] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
+  const { data, setData } = useAsync(
+    () =>
+      Promise.all([
+        api.listPlans(),
+        api.getPlatform(),
+        api.listMyPayments(b.id),
+        api.listPaymentReports(b.id),
+      ]),
+    [b.id, b.paidUntil],
+  );
+  const ret = params.get("pago");
   // Vencimiento antes de ir a pagar (se guarda al salir hacia Mercado Pago).
   const startUntil = useRef<string>(readBefore(b.id) ?? b.paidUntil);
-  const [credited, setCredited] = useState(() => ret === 'ok' && startUntil.current !== b.paidUntil);
+  const [credited, setCredited] = useState(
+    () => ret === "ok" && startUntil.current !== b.paidUntil,
+  );
 
   // Al volver de Mercado Pago: esperar a que llegue el aviso y se acredite.
   useEffect(() => {
-    if (ret !== 'ok' || credited) return;
+    if (ret !== "ok" || credited) return;
     let tries = 0;
     const t = setInterval(async () => {
       tries++;
@@ -66,9 +117,15 @@ export default function Billing() {
   const quote = prepayPrice(price, months, platform.prepayDiscounts);
   const total = quote.total;
   const daysLeft = diffDays(b.paidUntil, todayISO());
-  const blocked = state === 'suspended' || state === 'cancelled';
-  const ringColor = daysLeft < 0 ? 'var(--red)' : daysLeft <= 5 ? 'var(--orange)' : 'url(#ringGrad)';
-  const pending = reports.filter((r) => r.status === 'pending');
+  const blocked = state === "suspended" || state === "cancelled";
+  const pending = reports.filter((r) => r.status === "pending");
+  // Un solo historial: pagos acreditados + comprobantes en revisión o rechazados (los aprobados ya figuran como pago).
+  const history = [
+    ...payments.map((p) => ({ kind: "payment" as const, at: p.createdAt, p })),
+    ...reports
+      .filter((r) => r.status !== "approved")
+      .map((r) => ({ kind: "report" as const, at: r.createdAt, r })),
+  ].sort((x, y) => (x.at < y.at ? 1 : -1));
 
   async function payMP() {
     setPaying(true);
@@ -81,243 +138,400 @@ export default function Billing() {
       }
       window.location.href = url;
     } catch (e) {
-      toast((e as Error).message, 'bad');
+      toast((e as Error).message, "bad");
       setPaying(false);
     }
   }
 
+  const lastPending = pending[0];
+  const inTrial =
+    b.plan === "basic" && !!b.premiumUntil && b.premiumUntil >= todayISO();
+  // Estado de la membresía, en una sola frase (como en las páginas de suscripción conocidas).
+  const status = blocked
+    ? {
+        tone: "bad",
+        title: "Tu tienda está pausada",
+        text: "No recibe pedidos hasta que se acredite el pago. No se borró nada.",
+      }
+    : state === "grace"
+      ? {
+          tone: "bad",
+          title: "Tu plan está vencido",
+          text: `Venció el ${formatDateLong(b.paidUntil)}. La tienda sigue funcionando ${Math.max(0, b.graceDays + daysLeft)} ${b.graceDays + daysLeft === 1 ? "día" : "días"} más.`,
+        }
+      : daysLeft <= 5
+        ? {
+            tone: "warn",
+            title:
+              daysLeft === 0
+                ? "Tu plan vence hoy"
+                : `Tu plan vence en ${daysLeft} ${daysLeft === 1 ? "día" : "días"}`,
+            text: `Pagá antes del ${formatDateLong(b.paidUntil)} para no cortar la tienda. Los días se suman: no perdés ninguno.`,
+          }
+        : {
+            tone: "ok",
+            title: "Estás al día",
+            text: `Tu plan está pago hasta el ${formatDateLong(b.paidUntil)}. No tenés que hacer nada hasta entonces.`,
+          };
+  // Paso en el que está el comercio: 1 elegir, 2 transferir, 3 informar, 4 en revisión
+  const step = lastPending ? 4 : 0;
+
   return (
     <>
-      <PageHead title="Plan y pago" sub="Tu membresía, cómo pagar y tus comprobantes." />
-      <div className="stack-lg" style={{ maxWidth: 1000 }}>
+      <PageHead
+        title="Plan y pago"
+        sub="Tu membresía, cuándo vence y cómo renovarla."
+      />
+      <div className="stack-lg" style={{ maxWidth: 860 }}>
         {ret && (
           <ReturnBanner
             kind={ret}
             credited={credited}
             paidUntil={b.paidUntil}
             onClose={() => {
-              params.delete('pago');
+              params.delete("pago");
               setParams(params, { replace: true });
             }}
           />
         )}
-        {blocked && (
-          <div className="alert bad">
-            <ShieldCheck />
-            <span>
-              <strong>Tu tienda está pausada y no recibe pedidos.</strong> No se borró nada: vuelve a funcionar sola apenas se acredite el pago.
-            </span>
-          </div>
-        )}
 
-        <div className="card gradient-border anim-in" style={{ padding: '1.4rem' }}>
-          <div className="row" style={{ gap: '1.5rem', alignItems: 'center' }}>
-            <div style={{ position: 'relative' }}>
-              <svg width="0" height="0" style={{ position: 'absolute' }}>
-                <defs>
-                  <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stopColor="#7c3aed" />
-                    <stop offset="1" stopColor="#2563eb" />
-                  </linearGradient>
-                </defs>
-              </svg>
-              <Ring value={daysLeft <= 0 ? 0.02 : daysLeft / platform.periodDays} size={112} stroke={10} color={ringColor}>
-                <div>
-                  <div style={{ fontSize: '1.7rem', fontWeight: 800 }} className="tabular">
-                    {Math.abs(daysLeft)}
-                  </div>
-                  <div className="muted xs">{daysLeft >= 0 ? (daysLeft === 1 ? 'día restante' : 'días restantes') : 'días vencido'}</div>
-                </div>
-              </Ring>
-            </div>
-            <div className="grow stack" style={{ gap: 6, minWidth: 220 }}>
-              <div className="row">
-                <span className="eyebrow">Tu plan</span>
-                <StateBadge state={state} />
-              </div>
-              <h2 style={{ margin: 0, fontSize: '1.5rem' }} className="row">
-                {b.plan === 'premium' && <Crown size={22} color="#7c3aed" />} {plan?.name}
-                <span className="muted" style={{ fontSize: '1rem', fontWeight: 500 }}>
-                  · {money(price)} por mes
-                </span>
-              </h2>
-              <div className="row muted">
-                <CalendarClock size={17} />
-                {daysLeft >= 0 ? 'Pagado hasta el' : 'Venció el'} <strong style={{ color: 'var(--text)' }}>{formatDateLong(b.paidUntil)}</strong>
-              </div>
-              {state === 'grace' && <div className="small" style={{ color: 'var(--warn)' }}>Tenés {Math.max(0, b.graceDays + daysLeft)} días de gracia antes de que se pause la tienda.</div>}
-            </div>
-          </div>
-        </div>
-
-        {pending.length > 0 && (
-          <div className="alert">
-            <Clock />
-            <span>
-              Informaste {pending.length === 1 ? 'un pago' : `${pending.length} pagos`} por <strong>{money(pending.reduce((s, r) => s + r.amount, 0))}</strong>. Lo estamos revisando: cuando se confirme, tu vencimiento se extiende solo.
-            </span>
-          </div>
-        )}
-
-        <section className="card anim-in" style={{ '--i': 1 } as React.CSSProperties}>
-          <div className="spread" style={{ marginBottom: '1rem' }}>
-            <h2 className="row" style={{ margin: 0 }}>
-              Pagar mi plan <Help>Podés pagar varios meses juntos. Los días se suman a tu vencimiento actual: pagar antes no te hace perder ninguno.</Help>
-            </h2>
-          </div>
-          <div className="term-grid" role="radiogroup" aria-label="¿Cuántos meses querés pagar?">
-            {[1, 3, 6, 12].map((m) => {
-              const q = prepayPrice(price, m, platform.prepayDiscounts);
-              const best = m === 12 && q.percent > 0;
-              return (
-                <button key={m} type="button" role="radio" aria-checked={months === m} className={`term${months === m ? ' on' : ''}`} onClick={() => setMonths(m)}>
-                  {q.percent > 0 && <span className={`term-off${best ? ' best' : ''}`}>{best ? `Mejor precio · -${q.percent} %` : `-${q.percent} %`}</span>}
-                  <span className="term-n">{m === 1 ? '1 mes' : `${m} meses`}</span>
-                  <strong className="tabular">{money(Math.floor(q.total / m))}</strong>
-                  <span className="muted xs">por mes</span>
-                  <span className="term-total tabular">{m === 1 ? 'Pago mensual' : `${money(q.total)} en un pago`}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div className="pay-total">
-            <span className="muted">Total a pagar</span>
-            <strong className="tabular">{money(total)}</strong>
-            <span className="muted small">
-              {months === 1 ? '1 mes' : `${months} meses`} del plan {plan?.name} · cubre {platform.periodDays * months} días
-              {quote.percent > 0 && (
-                <>
-                  {' '}
-                  · <span className="save">ahorrás {money(quote.full - quote.total)}</span>
-                </>
-              )}
-            </span>
-          </div>
-
-          <div className="pay-options">
-            {platform.mpEnabled && (
-              <div className="pay-option featured">
-                <div className="row nowrap">
-                  <span className="icon-tile tone-blue">
-                    <CreditCard />
-                  </span>
-                  <div>
-                    <strong>Mercado Pago</strong>
-                    <span className="badge ok" style={{ marginLeft: 6 }}>
-                      Se acredita al instante
-                    </span>
-                    <div className="muted small">Tarjeta de crédito o débito de cualquier banco, dinero en Mercado Pago o efectivo en Rapipago / Pago Fácil. No hace falta tener cuenta.</div>
-                  </div>
-                </div>
-                <Button variant="primary" size="lg" block loading={paying} onClick={payMP}>
-                  Pagar {money(total)} con Mercado Pago
-                </Button>
-              </div>
+        <section className="card member anim-in">
+          <div className={`member-status ${status.tone}`}>
+            {status.tone === "ok" ? (
+              <CheckCircle2 />
+            ) : status.tone === "warn" ? (
+              <CalendarClock />
+            ) : (
+              <ShieldCheck />
             )}
-            <div className="pay-option">
-              <div className="row nowrap">
-                <span className="icon-tile tone-green">
-                  <Landmark />
-                </span>
-                <div>
-                  <strong>Transferencia desde cualquier app o banco</strong>
-                  <div className="muted small">Se acredita cuando confirmamos tu comprobante (en el día).</div>
-                </div>
-              </div>
-              <div className="app-chips">
-                {PAY_APPS.filter((a) => a !== 'Otra').map((a) => (
-                  <span key={a} className="chip">
-                    {a === 'Homebanking de mi banco' ? 'Tu banco' : a}
+            <div>
+              <strong>{status.title}</strong>
+              <span>{status.text}</span>
+            </div>
+          </div>
+          <div className="member-rows">
+            <div className="member-row">
+              <span className="k">Plan actual</span>
+              <span className="v">
+                <strong className="row nowrap" style={{ gap: 6 }}>
+                  {b.plan === "premium" && <Crown size={16} color="#6d28d9" />}{" "}
+                  {plan?.name}
+                </strong>
+                <span className="muted small">{money(price)} por mes</span>
+                {inTrial && (
+                  <span className="badge premium">
+                    Probando Premium hasta el {formatDate(b.premiumUntil!)}
                   </span>
-                ))}
-              </div>
-              <div className="alias-row">
-                <span>
-                  <span className="muted xs">Alias</span>
-                  <br />
-                  <code>{platform.transferAlias || '—'}</code>
-                </span>
-                <Button
-                  size="sm"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(platform.transferAlias);
-                      setCopied(true);
-                      setTimeout(() => setCopied(false), 1600);
-                    } catch {
-                      toast('No se pudo copiar', 'bad');
-                    }
-                  }}
-                >
-                  {copied ? <Check /> : <Copy />} {copied ? 'Copiado' : 'Copiar'}
-                </Button>
-              </div>
-              <Button variant="dark" block onClick={() => setReportOpen(true)}>
-                <Send className="i-slide" /> Ya transferí: informar pago
+                )}
+              </span>
+              <Button size="sm" onClick={() => setPlansOpen(true)}>
+                {b.plan === "premium" ? (
+                  "Ver planes"
+                ) : (
+                  <>
+                    <Sparkles /> Mejorar mi plan
+                  </>
+                )}
               </Button>
-              {platform.adminWhatsapp && (
-                <a className="link-btn small" style={{ justifyContent: 'center' }} href={waLink(platform.adminWhatsapp, `Hola, soy ${b.name} (${b.slug}). Tengo una consulta sobre el pago del plan ${plan?.name}.`)} target="_blank" rel="noreferrer">
-                  <WhatsAppIcon size={15} /> ¿Dudas? Escribinos por WhatsApp
-                </a>
-              )}
+            </div>
+            <div className="member-row">
+              <span className="k">
+                {daysLeft >= 0 ? "Próximo vencimiento" : "Venció el"}
+              </span>
+              <span className="v">
+                <strong>{formatDateLong(b.paidUntil)}</strong>
+                <span className="muted small">
+                  {daysLeft > 0
+                    ? `faltan ${daysLeft} ${daysLeft === 1 ? "día" : "días"}`
+                    : daysLeft === 0
+                      ? "hoy"
+                      : `hace ${-daysLeft} ${daysLeft === -1 ? "día" : "días"}`}
+                </span>
+              </span>
+              <span className="member-bar" aria-hidden>
+                <i
+                  style={{
+                    width: `${Math.max(3, Math.min(100, (daysLeft / platform.periodDays) * 100))}%`,
+                  }}
+                  className={status.tone}
+                />
+              </span>
+            </div>
+            <div className="member-row">
+              <span className="k">Último pago</span>
+              <span className="v">
+                {lastPending ? (
+                  <>
+                    <strong>{money(lastPending.amount)}</strong>
+                    <span className="badge warn">
+                      <Clock /> En revisión
+                    </span>
+                  </>
+                ) : payments[0] ? (
+                  <>
+                    <strong>{money(payments[0].amount)}</strong>
+                    <span className="muted small">
+                      {METHOD[payments[0].method]} ·{" "}
+                      {formatDate(payments[0].createdAt)}
+                    </span>
+                    <span className="badge ok">Acreditado</span>
+                  </>
+                ) : (
+                  <span className="muted">Todavía no hay pagos</span>
+                )}
+              </span>
             </div>
           </div>
         </section>
 
-        <div className="grid2" style={{ alignItems: 'start' }}>
-          <div className="card">
-            <div className="card-head">
-              <div className="card-title">
-                <div className="icon-tile tone-violet">
-                  <Receipt />
-                </div>
-                <h3>Pagos acreditados</h3>
+        {status.tone === "ok" && !lastPending && !payOpen ? (
+          <section
+            className="card row anim-in"
+            style={{ "--i": 1 } as React.CSSProperties}
+          >
+            <div className="grow" style={{ minWidth: 220 }}>
+              <strong>¿Querés pagar por adelantado?</strong>
+              <div className="muted small">
+                Pagando 3, 6 o 12 meses juntos tenés descuento. Los días se
+                suman a tu vencimiento.
               </div>
             </div>
-            {payments.length === 0 ? (
-              <EmptyState icon={<Receipt />} title="Todavía no hay pagos" text="Cuando se acredite tu primer pago va a aparecer acá." />
-            ) : (
-              <div className="timeline">
-                {payments.map((p) => (
-                  <div key={p.id} className="tl-item" style={{ '--tl': 'var(--green)' } as React.CSSProperties}>
-                    <span className="tl-dot" />
-                    <div className="spread nowrap">
-                      <div>
-                        <div className="strong">{money(p.amount)}</div>
-                        <div className="muted xs">
-                          {METHOD[p.method]} · {formatDate(p.createdAt)}
-                        </div>
-                      </div>
-                      <span className="chip xs">hasta {formatDate(p.periodTo)}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="card">
-            <div className="card-head">
-              <div className="card-title">
-                <div className="icon-tile tone-orange">
-                  <FileUp />
-                </div>
-                <h3>Pagos informados</h3>
-              </div>
-            </div>
-            {reports.length === 0 ? (
-              <EmptyState icon={<FileUp />} title="No informaste pagos" text="Si pagás por transferencia, informalo acá con el comprobante." />
-            ) : (
-              <div className="stack" style={{ gap: 8 }}>
-                {reports.map((r) => (
-                  <ReportRow key={r.id} r={r} />
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+            <Button onClick={() => setPayOpen(true)}>
+              <CreditCard /> Pagar por adelantado
+            </Button>
+          </section>
+        ) : (
+          <section
+            className="card anim-in"
+            style={{ "--i": 1 } as React.CSSProperties}
+          >
+            <h2 className="row" style={{ margin: "0 0 0.3rem" }}>
+              {daysLeft > 5 && !blocked
+                ? "Adelantar un pago"
+                : "Renovar mi plan"}
+              <Help>
+                Los días se suman a tu vencimiento actual: pagar antes no te
+                hace perder ninguno.
+              </Help>
+            </h2>
+            <p className="muted small" style={{ margin: "0 0 1.1rem" }}>
+              Seguí estos pasos. Cuando confirmemos tu transferencia, el
+              vencimiento se extiende solo.
+            </p>
 
-        <PlansCompare plans={plans} current={b.plan} platform={platform} businessName={b.name} slug={b.slug} />
+            <ol className="pay-steps">
+              <li className={step > 1 ? "done" : ""}>
+                <span className="n">1</span>
+                <div className="grow">
+                  <strong>Elegí cuántos meses querés pagar</strong>
+                  <div
+                    className="term-grid"
+                    role="radiogroup"
+                    aria-label="¿Cuántos meses querés pagar?"
+                  >
+                    {[1, 3, 6, 12].map((m) => {
+                      const q = prepayPrice(price, m, platform.prepayDiscounts);
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          role="radio"
+                          aria-checked={months === m}
+                          className={`term${months === m ? " on" : ""}`}
+                          onClick={() => setMonths(m)}
+                        >
+                          {q.percent > 0 && (
+                            <span
+                              className={`term-off${m === 12 ? " best" : ""}`}
+                            >
+                              -{q.percent} %
+                            </span>
+                          )}
+                          <span className="term-n">
+                            {m === 1 ? "1 mes" : `${m} meses`}
+                          </span>
+                          <strong className="tabular">{money(q.total)}</strong>
+                          <span className="muted xs">
+                            {m === 1
+                              ? "pago mensual"
+                              : `${money(Math.floor(q.total / m))} por mes`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="pay-total">
+                    <span className="muted">Total a pagar</span>
+                    <strong className="tabular">{money(total)}</strong>
+                    <span className="muted small">
+                      {months === 1 ? "1 mes" : `${months} meses`} del plan{" "}
+                      {plan?.name}
+                      {quote.percent > 0 && (
+                        <>
+                          {" "}
+                          ·{" "}
+                          <span className="save">
+                            ahorrás {money(quote.full - quote.total)}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                </div>
+              </li>
+              <li className={step > 2 ? "done" : ""}>
+                <span className="n">2</span>
+                <div className="grow">
+                  <strong>Transferí {money(total)} a este alias</strong>
+                  <div className="muted small">
+                    Desde cualquier banco o billetera virtual.
+                  </div>
+                  <div className="alias-row">
+                    <span>
+                      <span className="muted xs">Alias</span>
+                      <br />
+                      <code>{platform.transferAlias || "—"}</code>
+                    </span>
+                    <Button
+                      size="sm"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(
+                            platform.transferAlias,
+                          );
+                          setCopied(true);
+                          setTimeout(() => setCopied(false), 1600);
+                        } catch {
+                          toast("No se pudo copiar", "bad");
+                        }
+                      }}
+                    >
+                      {copied ? <Check /> : <Copy />}{" "}
+                      {copied ? "Copiado" : "Copiar alias"}
+                    </Button>
+                  </div>
+                </div>
+              </li>
+              <li className={step > 3 ? "done" : ""}>
+                <span className="n">3</span>
+                <div className="grow">
+                  <strong>Mandanos el comprobante</strong>
+                  <div className="muted small">
+                    Una captura de la transferencia alcanza.
+                  </div>
+                  <Button
+                    variant="dark"
+                    onClick={() => setReportOpen(true)}
+                    style={{ marginTop: 8 }}
+                  >
+                    <Send className="i-slide" /> Ya transferí: enviar
+                    comprobante
+                  </Button>
+                </div>
+              </li>
+              <li className={step === 4 ? "current" : ""}>
+                <span className="n">{step === 4 ? <Clock /> : "4"}</span>
+                <div className="grow">
+                  <strong>Lo verificamos y se acredita</strong>
+                  {lastPending ? (
+                    <div className="small">
+                      <span className="badge warn">
+                        <Clock /> Pendiente de verificación
+                      </span>{" "}
+                      Recibimos tu comprobante por {money(lastPending.amount)}.
+                      Te avisamos cuando se acredite (normalmente en el día).
+                    </div>
+                  ) : (
+                    <div className="muted small">
+                      Normalmente en el día. Vas a ver el pago como “Acreditado”
+                      y la nueva fecha de vencimiento arriba.
+                    </div>
+                  )}
+                </div>
+              </li>
+            </ol>
+
+            {platform.mpEnabled && (
+              <div className="pay-mp">
+                <div className="grow">
+                  <strong>¿Preferís pagar con tarjeta o Mercado Pago?</strong>
+                  <div className="muted small">
+                    Se acredita al instante, sin enviar comprobante. Tarjeta de
+                    crédito o débito, dinero en cuenta o efectivo en Rapipago /
+                    Pago Fácil.
+                  </div>
+                </div>
+                <Button variant="primary" loading={paying} onClick={payMP}>
+                  <CreditCard /> Pagar {money(total)} con Mercado Pago
+                </Button>
+              </div>
+            )}
+            {platform.adminWhatsapp && (
+              <a
+                className="link-btn small"
+                style={{ marginTop: "0.9rem" }}
+                href={waLink(
+                  platform.adminWhatsapp,
+                  `Hola, soy ${b.name} (${b.slug}). Tengo una consulta sobre el pago del plan ${plan?.name}.`,
+                )}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <WhatsAppIcon size={15} /> ¿Dudas con el pago? Escribinos por
+                WhatsApp
+              </a>
+            )}
+          </section>
+        )}
+
+        <section
+          className="card anim-in"
+          style={{ "--i": 2 } as React.CSSProperties}
+        >
+          <div className="card-head">
+            <h3 style={{ margin: 0 }} className="row">
+              <Receipt size={18} /> Historial de pagos
+            </h3>
+          </div>
+          {history.length === 0 ? (
+            <EmptyState
+              icon={<Receipt />}
+              title="Todavía no hay pagos"
+              text="Cuando informes o se acredite tu primer pago, va a aparecer acá."
+            />
+          ) : (
+            <div className="stack" style={{ gap: 8 }}>
+              {history.map((h) =>
+                h.kind === "report" ? (
+                  <ReportRow key={h.r.id} r={h.r} />
+                ) : (
+                  <PaymentRow key={h.p.id} p={h.p} />
+                ),
+              )}
+            </div>
+          )}
+        </section>
       </div>
+      {plansOpen && (
+        <Modal
+          title="Planes"
+          icon={
+            <div className="icon-tile sm tone-violet">
+              <Crown />
+            </div>
+          }
+          onClose={() => setPlansOpen(false)}
+          wide
+        >
+          <PlansCompare
+            plans={plans}
+            current={b.plan}
+            platform={platform}
+            businessName={b.name}
+            slug={b.slug}
+          />
+        </Modal>
+      )}
       {reportOpen && (
         <ReportModal
           businessId={b.id}
@@ -327,7 +541,7 @@ export default function Billing() {
           onDone={(r) => {
             setReportOpen(false);
             setData([plans, platform, payments, [r, ...reports]]);
-            toast('Pago informado. Te avisamos cuando se acredite.');
+            toast("Comprobante enviado. Te avisamos cuando se acredite.");
           }}
         />
       )}
@@ -335,13 +549,39 @@ export default function Billing() {
   );
 }
 
-function ReturnBanner({ kind, credited, paidUntil, onClose }: { kind: string; credited: boolean; paidUntil: string; onClose: () => void }) {
-  if (kind === 'ok')
+function PaymentRow({ p }: { p: Payment }) {
+  return (
+    <div className="report-row">
+      <div className="grow">
+        <div className="strong">{money(p.amount)}</div>
+        <div className="muted xs">
+          {METHOD[p.method]} · {formatDate(p.createdAt)} · cubre hasta el{" "}
+          {formatDate(p.periodTo)}
+        </div>
+      </div>
+      <span className="badge ok">Acreditado</span>
+    </div>
+  );
+}
+
+function ReturnBanner({
+  kind,
+  credited,
+  paidUntil,
+  onClose,
+}: {
+  kind: string;
+  credited: boolean;
+  paidUntil: string;
+  onClose: () => void;
+}) {
+  if (kind === "ok")
     return credited ? (
       <div className="alert ok">
         <CheckCircle2 />
         <span className="grow">
-          <strong>¡Pago acreditado!</strong> Tu plan ahora vence el {formatDateLong(paidUntil)}.
+          <strong>¡Pago acreditado!</strong> Tu plan ahora vence el{" "}
+          {formatDateLong(paidUntil)}.
         </span>
         <button className="link-btn small" onClick={onClose}>
           Cerrar
@@ -349,18 +589,30 @@ function ReturnBanner({ kind, credited, paidUntil, onClose }: { kind: string; cr
       </div>
     ) : (
       <div className="alert">
-        <span className="btn-spin" style={{ width: 16, height: 16, borderRadius: '50%', border: '2px solid currentColor', borderRightColor: 'transparent', animation: 'spin .7s linear infinite' }} />
+        <span
+          className="btn-spin"
+          style={{
+            width: 16,
+            height: 16,
+            borderRadius: "50%",
+            border: "2px solid currentColor",
+            borderRightColor: "transparent",
+            animation: "spin .7s linear infinite",
+          }}
+        />
         <span className="grow">
-          <strong>Recibimos tu pago.</strong> Mercado Pago nos está avisando; en unos segundos se actualiza tu vencimiento.
+          <strong>Recibimos tu pago.</strong> Mercado Pago nos está avisando; en
+          unos segundos se actualiza tu vencimiento.
         </span>
       </div>
     );
-  if (kind === 'pendiente')
+  if (kind === "pendiente")
     return (
       <div className="alert warn">
         <Clock />
         <span className="grow">
-          <strong>Tu pago quedó pendiente.</strong> Si elegiste efectivo, se acredita solo cuando lo pagues en Rapipago o Pago Fácil.
+          <strong>Tu pago quedó pendiente.</strong> Si elegiste efectivo, se
+          acredita solo cuando lo pagues en Rapipago o Pago Fácil.
         </span>
         <button className="link-btn small" onClick={onClose}>
           Cerrar
@@ -371,7 +623,8 @@ function ReturnBanner({ kind, credited, paidUntil, onClose }: { kind: string; cr
     <div className="alert bad">
       <XCircle />
       <span className="grow">
-        <strong>El pago no se completó.</strong> No se te cobró nada. Podés intentar de nuevo o pagar por transferencia.
+        <strong>El pago no se completó.</strong> No se te cobró nada. Podés
+        intentar de nuevo o pagar por transferencia.
       </span>
       <button className="link-btn small" onClick={onClose}>
         Cerrar
@@ -381,8 +634,10 @@ function ReturnBanner({ kind, credited, paidUntil, onClose }: { kind: string; cr
 }
 
 export function ReportStatusBadge({ r }: { r: PaymentReport }) {
-  if (r.status === 'approved') return <span className="badge ok">Acreditado</span>;
-  if (r.status === 'rejected') return <span className="badge bad">Rechazado</span>;
+  if (r.status === "approved")
+    return <span className="badge ok">Acreditado</span>;
+  if (r.status === "rejected")
+    return <span className="badge bad">Rechazado</span>;
   return (
     <span className="badge warn">
       <Clock /> En revisión
@@ -395,98 +650,168 @@ function ReportRow({ r }: { r: PaymentReport }) {
     <div className="report-row">
       <div className="grow">
         <div className="strong">
-          {money(r.amount)} <span className="muted small">· {r.months === 1 ? '1 mes' : `${r.months} meses`}</span>
+          {money(r.amount)}{" "}
+          <span className="muted small">
+            · {r.months === 1 ? "1 mes" : `${r.months} meses`}
+          </span>
         </div>
         <div className="muted xs">
-          {r.app || 'Transferencia'} · {formatDate(r.createdAt)}
-          {r.reference ? ` · Op. ${r.reference}` : ''}
+          {r.app || "Transferencia"} · {formatDate(r.createdAt)}
+          {r.reference ? ` · Op. ${r.reference}` : ""}
         </div>
-        {r.status === 'rejected' && r.reviewNote && <div className="xs" style={{ color: 'var(--bad)' }}>Motivo: {r.reviewNote}</div>}
+        {r.status === "rejected" && r.reviewNote && (
+          <div className="xs" style={{ color: "var(--bad)" }}>
+            Motivo: {r.reviewNote}
+          </div>
+        )}
       </div>
       <ReportStatusBadge r={r} />
     </div>
   );
 }
 
-function ReportModal({ businessId, defaultAmount, months, onClose, onDone }: { businessId: string; defaultAmount: number; months: number; onClose: () => void; onDone: (r: PaymentReport) => void }) {
+function ReportModal({
+  businessId,
+  defaultAmount,
+  months,
+  onClose,
+  onDone,
+}: {
+  businessId: string;
+  defaultAmount: number;
+  months: number;
+  onClose: () => void;
+  onDone: (r: PaymentReport) => void;
+}) {
   const toast = useToast();
   const [amount, setAmount] = useState(String(defaultAmount));
-  const [app, setApp] = useState('');
-  const [otherApp, setOtherApp] = useState('');
-  const [reference, setReference] = useState('');
-  const [note, setNote] = useState('');
+  const [reference, setReference] = useState("");
+  const [note, setNote] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
-  const fromApp = app === 'Otra' ? otherApp.trim() : app;
 
   async function submit() {
-    if (!fromApp) return toast('Elegí desde qué app o banco transferiste', 'bad');
-    if (!(Number(amount) > 0)) return toast('Escribí el monto que transferiste', 'bad');
-    if (file && file.size > 8 * 1024 * 1024) return toast('El comprobante es muy pesado (máximo 8 MB)', 'bad');
+    if (!(Number(amount) > 0))
+      return toast("Escribí el monto que transferiste", "bad");
+    if (file && file.size > 8 * 1024 * 1024)
+      return toast("El comprobante es muy pesado (máximo 8 MB)", "bad");
     setBusy(true);
     try {
       let receipt: Blob | null = null;
-      if (file) receipt = file.type === 'application/pdf' ? file : await compressImage(file, 1600, 0.82);
-      if (receipt && receipt.size > 3 * 1024 * 1024) throw new Error('El comprobante supera 3 MB. Probá con una captura de pantalla.');
-      onDone(await api.reportPayment(businessId, { amount: Number(amount), months, app: fromApp, reference: reference.trim(), note: note.trim(), receipt }));
+      if (file)
+        receipt =
+          file.type === "application/pdf"
+            ? file
+            : await compressImage(file, 1600, 0.82);
+      if (receipt && receipt.size > 3 * 1024 * 1024)
+        throw new Error(
+          "El comprobante supera 3 MB. Probá con una captura de pantalla.",
+        );
+      onDone(
+        await api.reportPayment(businessId, {
+          amount: Number(amount),
+          months,
+          app: "Transferencia",
+          reference: reference.trim(),
+          note: note.trim(),
+          receipt,
+        }),
+      );
     } catch (e) {
-      toast((e as Error).message, 'bad');
+      toast((e as Error).message, "bad");
       setBusy(false);
     }
   }
 
   return (
     <Modal
-      title="Informar pago"
-      icon={<div className="icon-tile sm tone-green"><Send /></div>}
+      title="Enviar comprobante"
+      icon={
+        <div className="icon-tile sm tone-green">
+          <Send />
+        </div>
+      }
       onClose={onClose}
       footer={
-        <Button variant="primary" size="lg" block loading={busy} onClick={submit}>
-          Enviar para revisar
+        <Button
+          variant="primary"
+          size="lg"
+          block
+          loading={busy}
+          onClick={submit}
+        >
+          Enviar comprobante
         </Button>
       }
     >
       <div className="stack">
-        <HelpNote>Contanos desde dónde transferiste y, si podés, adjuntá la captura del comprobante. Así lo confirmamos más rápido.</HelpNote>
-        <div className="field">
-          <span>¿Desde qué app o banco?</span>
-          <div className="app-chips">
-            {PAY_APPS.map((a) => (
-              <button key={a} type="button" className={`chip-btn ${app === a ? 'on' : ''}`} onClick={() => setApp(a)}>
-                {a}
-              </button>
-            ))}
-          </div>
-          {app === 'Otra' && <input className="input" placeholder="¿Cuál?" value={otherApp} onChange={(e) => setOtherApp(e.target.value)} autoFocus />}
-        </div>
+        <HelpNote>
+          Adjuntá la captura o el PDF de la transferencia. Con eso lo
+          verificamos y se acredita (normalmente en el día).
+        </HelpNote>
         <div className="grid2">
           <Field label="Monto transferido">
-            <input className="input" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} />
+            <input
+              className="input"
+              inputMode="numeric"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
+            />
           </Field>
           <Field label="N° de operación (opcional)">
-            <input className="input" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Figura en el comprobante" />
+            <input
+              className="input"
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              placeholder="Figura en el comprobante"
+            />
           </Field>
         </div>
         <div className="field">
-          <span>Comprobante (opcional)</span>
-          <label className={`drop ${file ? 'has' : ''}`}>
+          <span>Comprobante</span>
+          <label className={`drop ${file ? "has" : ""}`}>
             <FileUp />
-            <span>{file ? file.name : 'Tocá para adjuntar una foto, captura o PDF'}</span>
-            <input type="file" accept="image/*,application/pdf" hidden onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            <span>
+              {file ? file.name : "Tocá para adjuntar una foto, captura o PDF"}
+            </span>
+            <input
+              type="file"
+              accept="image/*,application/pdf"
+              hidden
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
           </label>
         </div>
         <Field label="Comentario (opcional)">
-          <input className="input" value={note} onChange={(e) => setNote(e.target.value)} />
+          <input
+            className="input"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
         </Field>
         <div className="muted small">
-          Corresponde a {months === 1 ? '1 mes' : `${months} meses`} del plan. Si querés cambiarlo, cerrá y elegí otra cantidad de meses.
+          Corresponde a {months === 1 ? "1 mes" : `${months} meses`} del plan.
+          Si pagaste otra cantidad de meses, cerrá esta ventana y elegila en el
+          paso 1.
         </div>
       </div>
     </Modal>
   );
 }
 
-function PlansCompare({ plans, current, platform, businessName, slug }: { plans: Plan[]; current: string; platform: PlatformSettings; businessName: string; slug: string }) {
+function PlansCompare({
+  plans,
+  current,
+  platform,
+  businessName,
+  slug,
+}: {
+  plans: Plan[];
+  current: string;
+  platform: PlatformSettings;
+  businessName: string;
+  slug: string;
+}) {
   return (
     <div>
       <div className="section-title">
@@ -496,10 +821,15 @@ function PlansCompare({ plans, current, platform, businessName, slug }: { plans:
         {plans.map((p, i) => {
           const isCurrent = p.code === current;
           return (
-            <div key={p.code} className={`plan-card anim-in ${p.code === 'premium' ? 'featured' : ''}`} style={{ '--i': i } as React.CSSProperties}>
+            <div
+              key={p.code}
+              className={`plan-card anim-in ${p.code === "premium" ? "featured" : ""}`}
+              style={{ "--i": i } as React.CSSProperties}
+            >
               <div className="spread">
                 <h3 className="row" style={{ margin: 0 }}>
-                  {p.code === 'premium' && <Crown size={18} color="#7c3aed" />} {p.name}
+                  {p.code === "premium" && <Crown size={18} color="#7c3aed" />}{" "}
+                  {p.name}
                 </h3>
                 {isCurrent && <span className="badge ok">Tu plan</span>}
               </div>
@@ -515,8 +845,18 @@ function PlansCompare({ plans, current, platform, businessName, slug }: { plans:
                 ))}
               </ul>
               {!isCurrent && platform.adminWhatsapp && (
-                <a className={`btn ${p.code === 'premium' ? 'primary' : ''} block`} href={waLink(platform.adminWhatsapp, `Hola, soy ${businessName} (${slug}) y quiero pasarme al plan ${p.name}.`)} target="_blank" rel="noreferrer">
-                  {p.code === 'premium' ? 'Pasarme a Premium' : `Cambiar a ${p.name}`}
+                <a
+                  className={`btn ${p.code === "premium" ? "primary" : ""} block`}
+                  href={waLink(
+                    platform.adminWhatsapp,
+                    `Hola, soy ${businessName} (${slug}) y quiero pasarme al plan ${p.name}.`,
+                  )}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {p.code === "premium"
+                    ? "Pasarme a Premium"
+                    : `Cambiar a ${p.name}`}
                 </a>
               )}
             </div>

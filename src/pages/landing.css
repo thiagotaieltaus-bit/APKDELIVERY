@@ -1294,3 +1294,88 @@
     justify-content: center;
   }
 }
+
+/* Nombre y precio del plan, grandes */
+.lp-plan-tag {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  padding: 10px 18px;
+  border-radius: 16px;
+  background: #ecfdf3;
+  border: 1px solid #bbf0cf;
+  color: var(--lp-wa-dark);
+}
+.lp-plan-tag .n {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.lp-plan-tag .p {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--lp-ink, #0f172a);
+}
+.lp-plan-tag .p small {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--lp-muted, #64748b);
+}
+.lp-plan-tag.premium {
+  background: #f5efff;
+  border-color: #e2d2fb;
+  color: var(--lp-violet);
+}
+@media (min-width: 760px) {
+  .lp-plan-tag .n,
+  .lp-plan-tag .p {
+    font-size: 1.6rem;
+  }
+}
+
+/* Turnos */
+.lp-turnos {
+  display: grid;
+  gap: 28px;
+  align-items: center;
+}
+@media (min-width: 900px) {
+  .lp-turnos {
+    grid-template-columns: 1.1fr 0.9fr;
+    gap: 56px;
+  }
+}
+.lp-turnos-text h2 {
+  margin: 12px 0 8px;
+  font-size: clamp(1.7rem, 6.4vw, 2.5rem);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.lp-turnos-text > p {
+  color: var(--lp-muted, #64748b);
+  margin: 0 0 16px;
+}
+.lp-turnos-shot {
+  display: flex;
+  justify-content: center;
+  background: linear-gradient(180deg, #fdf6ee, #f6eadb);
+  border-radius: 24px;
+  padding: 28px 24px 0;
+  height: 420px;
+  overflow: hidden;
+}
+.lp-turnos-shot img {
+  width: 100%;
+  max-width: 270px;
+  height: auto;
+  align-self: flex-start;
+  border-radius: 24px 24px 0 0;
+  border: 6px solid #0d0f12;
+  border-bottom: 0;
+  box-shadow: 0 18px 36px -16px rgb(15 23 42 / 0.5);
+  background: #fff;
+}

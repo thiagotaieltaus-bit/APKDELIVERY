@@ -1,5 +1,6 @@
 // Pendientes de configuración de una tienda. Se puede guardar a medias: esta
 // lista muestra lo que falta para que la tienda funcione bien.
+import { hasPremium } from './domain';
 import type { Business, Product } from './types';
 
 export interface SetupIssue {
@@ -34,5 +35,10 @@ export function setupIssues(b: Business, products: Product[] | null): SetupIssue
     const emptyGroups = products.filter((p) => p.options.some((g) => g.choices.filter((c) => c.name.trim()).length === 0));
     if (emptyGroups.length) add('options', false, 'Opciones sin completar', `Hay grupos de opciones vacíos en: ${emptyGroups.slice(0, 3).map((p) => p.name || 'Sin nombre').join(', ')}.`, '/panel/productos');
   }
+  // Respaldo de ventas: los pedidos se guardan 30 días. Se avisa si pasaron 25 días sin bajar el Excel
+  // (solo a quien tiene Ventas y ya lleva ese tiempo usando Geskko).
+  const ref = s.lastExport ?? b.createdAt?.slice(0, 10);
+  if (hasPremium(b) && ref && Date.now() - Date.parse(ref) >= 25 * 86400000)
+    add('backup', false, 'Descargá el respaldo de tus ventas', 'Guardamos solo los últimos 30 días de pedidos. Bajá el Excel desde Ventas y guardalo.', '/panel/ventas');
   return out.sort((a, c) => Number(c.critical) - Number(a.critical));
 }

@@ -14,7 +14,7 @@ import Settings_ from './Settings';
 import Templates from './Templates';
 import Styles from './Styles';
 
-const TITLES: Record<string, string> = { '': 'Inicio', comercios: 'Clientes', nuevo: 'Nuevo cliente', plantillas: 'Plantillas', pagos: 'Cobros', ajustes: 'Planes y ajustes', estilos: 'Estilos' };
+const TITLES: Record<string, string> = { '': 'Inicio', comercios: 'Clientes', nuevo: 'Nuevo cliente', plantillas: 'Rubros', pagos: 'Cobros', ajustes: 'Planes y ajustes', estilos: 'Estilos' };
 
 export default function Admin() {
   const { session, loading, signOut } = useAuth();
@@ -43,7 +43,7 @@ export default function Admin() {
         { to: '/admin', label: 'Inicio', icon: <LayoutDashboard />, end: true, section: 'General' },
         { to: '/admin/comercios', label: 'Clientes', icon: <Users />, end: false, section: 'General' },
         { to: '/admin/pagos', label: 'Cobros', icon: <CreditCard />, section: 'General', count: toConfirm },
-        { to: '/admin/plantillas', label: 'Plantillas', icon: <LayoutTemplate />, section: 'Configuración' },
+        { to: '/admin/plantillas', label: 'Rubros', icon: <LayoutTemplate />, section: 'Configuración' },
         { to: '/admin/estilos', label: 'Estilos', icon: <Palette />, section: 'Configuración' },
         { to: '/admin/ajustes', label: 'Planes y ajustes', icon: <Settings />, section: 'Configuración' },
       ]}

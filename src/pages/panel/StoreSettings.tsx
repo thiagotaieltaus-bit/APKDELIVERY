@@ -1,4 +1,4 @@
-import { CalendarOff, Clock, CreditCard, MessageCircle, Plus, Save, Store as StoreIcon, Trash2, Truck, X } from 'lucide-react';
+import { CalendarDays, CalendarOff, Clock, CreditCard, Eye, MessageCircle, Plus, Save, Store as StoreIcon, Trash2, Truck, X } from 'lucide-react';
 import { useUnsavedChanges } from '../../components/Confirm';
 import { CloseTodayButton } from './CloseToday';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -8,8 +8,9 @@ import { WithPreview } from '../../components/LivePreview';
 import { Help, HelpNote } from '../../components/Help';
 import { Button, Field, Switch, useToast } from '../../components/ui';
 import { DAY_NAMES, DEFAULT_MESSAGES, PAYMENT_LABEL, formatDayMonth, isOpenNow, orderStatusLabel, todayISO, uid, instagramUrl } from '../../lib/domain';
-import type { BusinessSettings, FieldMode, OrderStatus, PaymentMethodKey } from '../../lib/types';
+import type { BookingSettings, BusinessSettings, FieldMode, HeaderInfoKey, OrderStatus, PaymentMethodKey } from '../../lib/types';
 import { usePanel } from './Panel';
+import { bookingOf } from '../../lib/booking';
 
 export default function StoreSettings() {
   const { business: b, setBusiness, premium, refresh } = usePanel();
@@ -17,6 +18,8 @@ export default function StoreSettings() {
   const [info, setInfo] = useState({ name: b.name, tagline: b.tagline, whatsapp: b.whatsapp, address: b.address, instagram: b.instagram });
   const [s, setS] = useState<BusinessSettings>(structuredClone(b.settings));
   const [busy, setBusy] = useState(false);
+  const bk = bookingOf(s);
+  const setBk = (patch: Partial<BookingSettings>) => setS({ ...s, booking: { ...bk, ...patch } });
   const baseline = JSON.stringify({ info: { name: b.name, tagline: b.tagline, whatsapp: b.whatsapp, address: b.address, instagram: b.instagram }, s: { ...b.settings, closedOn: null, closedReason: '', openOn: null } });
   const dirty = JSON.stringify({ info, s: { ...s, closedOn: null, closedReason: '', openOn: null } }) !== baseline;
   useUnsavedChanges(dirty);
@@ -48,7 +51,7 @@ export default function StoreSettings() {
   return (
     <>
       <PageHead
-        title="Configuración"
+        title="Horarios y datos"
         sub={
           <span className="row">
             {isOpenNow(b.settings) ? <span className="badge ok"><span className="dot live" /> Abierta ahora</span> : <span className="badge bad"><span className="dot" /> Cerrada ahora</span>}
@@ -108,6 +111,110 @@ export default function StoreSettings() {
               <input className="input" value={s.labels.cta} onChange={(e) => setS({ ...s, labels: { ...s.labels, cta: e.target.value } })} />
             </Field>
           </div>
+        </section>
+
+        <section className="card stack anim-in" style={{ '--i': 1 } as React.CSSProperties}>
+          <SectionHead icon={<Eye />} tone="blue" title="Carteles de la cabecera" help="Son los datos que se ven debajo del nombre de tu tienda. Apagá los que no quieras mostrar: la información sigue guardada." />
+          <div className="header-toggles">
+            {(
+              [
+                ['hours', 'Horarios', 'Botón para ver los horarios de la semana'],
+                ['delivery', 'Envío', 'Si hacés envíos y su costo'],
+                ['pickup', 'Retiro en el local', 'Si se puede pasar a buscar'],
+                ['address', 'Dirección', 'La dirección de tu local'],
+                ['instagram', 'Instagram', 'El logo que lleva a tu perfil'],
+              ] as [HeaderInfoKey, string, string][]
+            ).map(([k, label, hint]) => (
+              <div key={k} className="header-toggle">
+                <div className="grow">
+                  <strong>{label}</strong>
+                  <div className="muted xs">{hint}</div>
+                </div>
+                <Switch checked={s.header?.[k] !== false} onChange={(v) => setS({ ...s, header: { ...s.header, [k]: v } })} label={<span className="small">{s.header?.[k] !== false ? 'Se ve' : 'Oculto'}</span>} />
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="card stack anim-in" style={{ '--i': 1 } as React.CSSProperties}>
+          <SectionHead
+            icon={<CalendarDays />}
+            tone="violet"
+            title="Turnos"
+            help="Para barberías, uñas, tatuajes, masajes, estética y cualquier servicio con horario. El cliente elige el servicio, el día y un horario libre, y te llega la reserva por WhatsApp."
+            action={
+              <Switch
+                checked={bk.enabled}
+                onChange={(v) =>
+                  setS({
+                    ...s,
+                    booking: { ...bk, enabled: v },
+                    // Textos de la tienda acordes (si siguen siendo los de fábrica)
+                    labels: v
+                      ? { catalog: /men[uú]|cat[aá]logo|productos/i.test(s.labels.catalog) ? 'Servicios' : s.labels.catalog, cta: /pedido|comprar/i.test(s.labels.cta) ? 'Reservar turno' : s.labels.cta }
+                      : { catalog: s.labels.catalog === 'Servicios' ? 'Catálogo' : s.labels.catalog, cta: s.labels.cta === 'Reservar turno' ? 'Hacer pedido' : s.labels.cta },
+                  })
+                }
+                label="Trabajo con turnos"
+              />
+            }
+          />
+          {!bk.enabled ? (
+            <p className="muted small" style={{ margin: 0 }}>
+              Tu tienda toma pedidos (comida, productos). Activalo si en vez de pedidos das turnos: tus productos pasan a ser servicios con duración.
+            </p>
+          ) : (
+            <>
+              <div className="grid2">
+                <Field label="Los turnos empiezan cada" hint="Ej: cada 30 min → 10:00, 10:30, 11:00…">
+                  <select className="input" value={bk.stepMin} onChange={(e) => setBk({ stepMin: Number(e.target.value) })}>
+                    {[10, 15, 20, 30, 45, 60].map((m) => (
+                      <option key={m} value={m}>
+                        {m} minutos
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Clientes que atendés a la vez" hint="Sillas, camillas o profesionales trabajando al mismo tiempo.">
+                  <select className="input" value={bk.capacity} onChange={(e) => setBk({ capacity: Number(e.target.value) })}>
+                    {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
+                      <option key={n} value={n}>
+                        {n === 1 ? '1 cliente' : `${n} clientes`}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Se puede reservar hasta">
+                  <select className="input" value={bk.daysAhead} onChange={(e) => setBk({ daysAhead: Number(e.target.value) })}>
+                    {[7, 14, 21, 30, 60].map((n) => (
+                      <option key={n} value={n}>
+                        {n} días adelante
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Anticipación mínima">
+                  <select className="input" value={bk.minNoticeMin} onChange={(e) => setBk({ minNoticeMin: Number(e.target.value) })}>
+                    {[
+                      [0, 'Sin mínimo'],
+                      [30, '30 minutos antes'],
+                      [60, '1 hora antes'],
+                      [120, '2 horas antes'],
+                      [720, '12 horas antes'],
+                      [1440, 'Un día antes'],
+                    ].map(([n, l]) => (
+                      <option key={n} value={n}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              <p className="muted small" style={{ margin: 0 }}>
+                Los turnos se dan dentro de tus <b>horarios</b> (abajo) y no en los días cerrados. La duración de cada servicio se carga en <b>Servicios y precios</b>.
+              </p>
+            </>
+          )}
         </section>
 
         <section className="card stack anim-in" style={{ '--i': 1 } as React.CSSProperties}>

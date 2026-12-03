@@ -1,4 +1,4 @@
-import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, Crown, Gift, Mail, MessageCircle, Pencil, Smartphone, Sparkles, Store } from 'lucide-react';
+import { ArrowRight, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Crown, Gift, Mail, MessageCircle, Pencil, Smartphone, Sparkles, Store } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -10,8 +10,10 @@ import './landing.css';
 
 /** Tienda que se muestra como ejemplo: la primera de estas que exista y esté activa. */
 const DEMO_SLUGS = ['pizzeria-demo', 'la-pizzeria-demo', 'demo'];
-async function findDemo(): Promise<string | null> {
-  for (const slug of DEMO_SLUGS) {
+/** Ejemplo de turnos. */
+const BOOKING_SLUGS = ['barberia-demo'];
+async function findDemo(slugs = DEMO_SLUGS): Promise<string | null> {
+  for (const slug of slugs) {
     try {
       const st = await api.getStore(slug);
       if (st && st.products.length) return slug;
@@ -104,6 +106,7 @@ const PREMIUM: Module[] = [
 const FAQ: [string, string][] = [
   ['¿Cuánto cuesta armar la tienda?', 'Nada. Te la armamos sin cargo con tu menú, tus fotos y tu marca. Solo pagás la mensualidad del plan.'],
   ['¿Después la puedo manejar yo solo?', 'Sí. Desde tu celular cambiás precios, agregás productos con foto, ponés promociones y abrís o cerrás la tienda. No dependés de nadie.'],
+  ['¿Sirve para turnos (barbería, uñas, masajes)?', 'Sí. En vez de pedidos, tus clientes eligen el servicio, el día y un horario libre. Cada servicio tiene su duración y no se pisan dos turnos. La reserva te llega por WhatsApp y la ves en tu agenda.'],
   ['¿Necesito WhatsApp Business?', 'No. Funciona con el WhatsApp común o con Business. El pedido te llega como un mensaje normal, con todo escrito.'],
   ['¿Cobran comisión por pedido?', 'No. Pagás solo la mensualidad, vendas lo que vendas.'],
   ['¿Mis clientes tienen que descargar una app?', 'No. Entran a tu link desde el celular o la compu. Si quieren, la agregan a la pantalla de inicio.'],
@@ -114,10 +117,11 @@ const FAQ: [string, string][] = [
 
 export default function Landing() {
   const { session } = useAuth();
-  const { data } = useAsync(() => Promise.all([api.getPlatform(), api.listPlans(), findDemo()]), []);
+  const { data } = useAsync(() => Promise.all([api.getPlatform(), api.listPlans(), findDemo(), findDemo(BOOKING_SLUGS)]), []);
   const platform = data?.[0];
   const plans = data?.[1] ?? [];
   const demo = data?.[2] ?? null;
+  const bookingDemo = data?.[3] ?? null;
   const brand = platform?.brandName || 'Geskko';
   const wa = platform?.adminWhatsapp;
   const trialDays = platform?.premiumTrialDays ?? 7;
@@ -139,6 +143,9 @@ export default function Landing() {
             <button type="button" className="lp-link hide-sm" onClick={() => go('basico')}>
               Funciones
             </button>
+            <button type="button" className="lp-link hide-sm" onClick={() => go('turnos')}>
+              Turnos
+            </button>
             <button type="button" className="lp-link hide-sm" onClick={() => go('planes')}>
               Precios
             </button>
@@ -154,7 +161,7 @@ export default function Landing() {
         <div className="lp-wrap lp-hero-grid">
           <div className="lp-hero-head">
             <span className="lp-pill">
-              <WhatsAppIcon size={15} color="#25d366" /> Para pizzerías, rotiserías, almacenes y tiendas
+              <WhatsAppIcon size={15} color="#25d366" /> Para hamburgueserías, pizzerías, rotiserías, barberías y más
             </span>
             <h1>
               Gestioná tus pedidos <span className="lp-wa-word">por WhatsApp</span>.
@@ -180,7 +187,7 @@ export default function Landing() {
                 </a>
               )}
               {demo ? (
-                <Link className="lp-btn ghost" to={`/${demo}`}>
+                <Link className="lp-btn ghost" to={`/${demo}`} state={{ from: 'geskko' }}>
                   Probar la tienda de ejemplo <ArrowRight size={17} />
                 </Link>
               ) : (
@@ -247,7 +254,7 @@ export default function Landing() {
       <section id="basico" className="lp-section">
         <div className="lp-wrap">
           <div className="lp-sec-head">
-            <span className="lp-eyebrow">Plan Básico{basic ? ` · ${money(basic.priceMonthly)} por mes` : ''}</span>
+            <PlanTag name="Plan Básico" price={basic?.priceMonthly} />
             <h2>Todo para vender por WhatsApp</h2>
             <p>Tu tienda online, los pedidos ordenados en tu WhatsApp y un panel para manejarla vos solo.</p>
           </div>
@@ -259,9 +266,7 @@ export default function Landing() {
       <section id="premium" className="lp-section lp-premium">
         <div className="lp-wrap">
           <div className="lp-sec-head">
-            <span className="lp-eyebrow premium">
-              <Crown size={14} /> Plan Premium{premium ? ` · ${money(premium.priceMonthly)} por mes` : ''}
-            </span>
+            <PlanTag name="Plan Premium" price={premium?.priceMonthly} premium />
             <h2>Atendé la hora pico sin perder un pedido</h2>
             <p>Todo lo del Básico, más las herramientas para organizar la cocina, avisar a tus clientes y saber cuánto vendés.</p>
           </div>
@@ -274,6 +279,48 @@ export default function Landing() {
               </span>
             </div>
           )}
+        </div>
+      </section>
+
+      {/* ---------- Turnos ---------- */}
+      <section id="turnos" className="lp-section">
+        <div className="lp-wrap lp-turnos">
+          <div className="lp-turnos-text">
+            <span className="lp-eyebrow">
+              <CalendarDays size={14} /> Turnos online · incluido en los dos planes
+            </span>
+            <h2>¿Das turnos? Tus clientes reservan solos.</h2>
+            <p>Para barberías, peluquerías, uñas, tatuajes, masajes, estética y cualquier servicio con horario.</p>
+            <ul className="lp-checks">
+              <li>
+                <Check /> <span><b>Eligen servicio, día y horario libre</b> desde el celular, a cualquier hora</span>
+              </li>
+              <li>
+                <Check /> <span><b>Nunca se pisan dos turnos:</b> cada servicio tiene su duración y los horarios ocupados desaparecen</span>
+              </li>
+              <li>
+                <Check /> <span>La reserva te llega <b>por WhatsApp</b> y la ves en tu <b>agenda</b> del panel</span>
+              </li>
+              <li>
+                <Check /> <span>Vos decidís tus horarios, cuántos atienden a la vez y con cuánta anticipación se reserva</span>
+              </li>
+            </ul>
+            <div className="lp-ctas">
+              {wa && (
+                <a className="lp-btn wa" href={contact(`Hola, quiero turnos online en ${brand}`)} target="_blank" rel="noreferrer">
+                  <WhatsAppIcon size={19} /> Quiero turnos online
+                </a>
+              )}
+              {bookingDemo && (
+                <Link className="lp-btn ghost" to={`/${bookingDemo}`} state={{ from: 'geskko' }}>
+                  Probar la barbería de ejemplo <ArrowRight size={17} />
+                </Link>
+              )}
+            </div>
+          </div>
+          <div className="lp-turnos-shot">
+            <img src="/landing/m/turnos.webp" alt="Elegir día y horario del turno desde el celular" loading="lazy" width={390} height={720} />
+          </div>
         </div>
       </section>
 
@@ -321,7 +368,7 @@ export default function Landing() {
               </a>
             )}
             {demo && (
-              <Link className="lp-btn light" to={`/${demo}`}>
+              <Link className="lp-btn light" to={`/${demo}`} state={{ from: 'geskko' }}>
                 <Smartphone size={18} /> Ver tienda de ejemplo
               </Link>
             )}
@@ -498,5 +545,21 @@ function Pricing({ plans, discounts, trialDays, contact, brand }: { plans: { cod
       </div>
       <p className="lp-fine">Precios en pesos argentinos. Pagás con Mercado Pago, transferencia o cualquier app. Cambiás de plan cuando quieras.</p>
     </>
+  );
+}
+
+/** Nombre del plan y precio, grandes y claros. */
+function PlanTag({ name, price, premium }: { name: string; price?: number; premium?: boolean }) {
+  return (
+    <div className={`lp-plan-tag${premium ? ' premium' : ''}`}>
+      <span className="n">
+        {premium && <Crown size={20} />} {name}
+      </span>
+      {price !== undefined && (
+        <span className="p">
+          {money(price)} <small>por mes</small>
+        </span>
+      )}
+    </div>
   );
 }

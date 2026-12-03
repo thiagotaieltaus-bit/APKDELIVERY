@@ -12,6 +12,7 @@ export const STYLE_CATEGORIES: { key: string; label: string }[] = [
   { key: 'gastronomia', label: 'Gastronomía' },
   { key: 'indumentaria', label: 'Indumentaria' },
   { key: 'servicios', label: 'Comercio general' },
+  { key: 'turnos', label: 'Turnos y servicios' },
   { key: 'generico', label: 'Genérico' },
 ];
 

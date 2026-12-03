@@ -7,11 +7,13 @@ import { useConfirm, useUnsavedChanges } from '../../components/Confirm';
 import { Help, HelpNote } from '../../components/Help';
 import { Button, EmptyState, Field, ImageInput, Modal, PageSkeleton, Switch, Thumb, useAsync, useToast } from '../../components/ui';
 import { uid } from '../../lib/domain';
+import { durationLabel, isBooking } from '../../lib/booking';
 import type { Category, OptionGroup, Product } from '../../lib/types';
 import { usePanel } from './Panel';
 
 export default function Products() {
   const { business: b, premium } = usePanel();
+  const booking = isBooking(b.settings);
   const toast = useToast();
   const cats = useAsync(() => api.listCategories(b.id), [b.id]);
   const prods = useAsync(() => api.listProducts(b.id), [b.id]);
@@ -49,20 +51,21 @@ export default function Products() {
     inStock: true,
     position: prods.data!.length,
     options: [],
+    ...(booking ? { durationMin: 30 } : {}),
   });
 
   return (
     <>
       <PageHead
-        title="Productos y stock"
+        title={booking ? 'Servicios y precios' : 'Menú y precios'}
         sub={`${prods.data.length} productos en ${categories.length} categorías${premium ? ` · ${prods.data.filter((p) => p.trackStock).length} con control de stock` : ''}`}
         actions={
           <>
-            <Button onClick={() => setShowCats(true)}>
-              <FolderTree /> Categorías
-            </Button>
             <Button variant="primary" onClick={() => setEditing(newProduct(categories[0]?.id ?? null))}>
               <Plus className="i-spin" /> Nuevo producto
+            </Button>
+            <Button onClick={() => setShowCats(true)} title="Crear, renombrar, ordenar u ocultar categorías">
+              <FolderTree /> Nueva categoría
             </Button>
           </>
         }
@@ -90,14 +93,14 @@ export default function Products() {
               </Button>
             </div>
             <div className="table-wrap">
-              <table style={{ minWidth: 640 }}>
+              <table style={{ minWidth: 560 }}>
                 <thead>
                   <tr>
                     <th style={{ width: 56 }}>Foto</th>
                     <th>Producto</th>
-                    <th style={{ width: 140 }}>Precio</th>
-                    <th style={{ width: 140 }}>Stock</th>
-                    <th style={{ width: 130 }}>En la tienda</th>
+                    <th style={{ width: 124 }}>Precio</th>
+                    <th style={{ width: 128 }}>Stock</th>
+                    <th style={{ width: 108 }}>En la tienda</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -121,17 +124,17 @@ export default function Products() {
                         </button>
                         <div className="muted small truncate" style={{ maxWidth: 360 }}>{p.options.length ? p.options.map((o) => o.name).join(' · ') : p.description}</div>
                       </td>
-                      <td style={{ width: 140 }}>
+                      <td style={{ width: 124 }}>
                         <PriceInput value={p.price} onSave={(price) => quick(p, { price })} />
                       </td>
-                      <td style={{ width: 140, whiteSpace: 'nowrap' }}>
+                      <td style={{ width: 128, whiteSpace: 'nowrap' }}>
                         {premium && p.trackStock ? (
                           <StockInput value={p.stock ?? 0} onSave={(stock) => quick(p, { stock })} />
                         ) : (
                           <Switch checked={p.inStock} color="var(--green)" onChange={(v) => quick(p, { inStock: v })} label={<span className="small">{p.inStock ? 'Hay stock' : <span style={{ color: 'var(--bad)' }}>Sin stock</span>}</span>} />
                         )}
                       </td>
-                      <td style={{ width: 130, whiteSpace: 'nowrap' }}>
+                      <td style={{ width: 108, whiteSpace: 'nowrap' }}>
                         <Switch checked={p.active} onChange={(v) => quick(p, { active: v })} label={<span className="small">{p.active ? 'Visible' : 'Oculto'}</span>} />
                       </td>
                     </tr>
@@ -241,6 +244,7 @@ function ProductEditor({
   onSaved: (p: Product) => void;
   onDeleted: (id: string) => void;
 }) {
+  const booking = isBooking(usePanel().business.settings);
   const [p, setP] = useState<Product>(structuredClone(product));
   const patch = useMemo(() => {
     const draft = { ...p, name: p.name || 'Producto nuevo' };
@@ -294,13 +298,28 @@ function ProductEditor({
           <Field label="Nombre">
             <input className="input" value={p.name} onChange={(e) => set('name', e.target.value)} autoFocus />
           </Field>
-          <Field label="Precio base ($)">
+          <Field label={booking ? 'Precio ($)' : 'Precio base ($)'}>
             <div className="money-input">
               <span>$</span>
               <input className="input tabular" inputMode="numeric" value={p.price} onChange={(e) => set('price', Number(e.target.value.replace(/\D/g, '')) || 0)} />
             </div>
           </Field>
         </div>
+        {booking && (
+          <Field label="Duración del turno" hint="Con esto se calculan los horarios libres. Si eligen 2 servicios, se suman.">
+            <div className="duration-pick">
+              {[15, 20, 30, 45, 60, 90, 120].map((m) => (
+                <button key={m} type="button" className={`chip-btn ${p.durationMin === m ? 'on' : ''}`} onClick={() => set('durationMin', m)}>
+                  {durationLabel(m)}
+                </button>
+              ))}
+              <div className="money-input suffix" style={{ width: 110 }}>
+                <input className="input tabular" inputMode="numeric" value={p.durationMin || ''} placeholder="Otro" onChange={(e) => set('durationMin', Number(e.target.value.replace(/\D/g, '')) || 0)} aria-label="Duración en minutos" />
+                <span>min</span>
+              </div>
+            </div>
+          </Field>
+        )}
         <Field label="Descripción">
           <textarea className="input" value={p.description} onChange={(e) => set('description', e.target.value)} />
         </Field>
@@ -348,55 +367,77 @@ function ProductEditor({
         </div>
 
         <div>
-          <h3 className="row">Variantes y adicionales <Help>Ej: Tamaño (elige una), Extras (elige varias). El precio de cada opción se suma al precio base; puede ser negativo (ej. “Chica −$2.500”).</Help></h3>
-          <p className="muted small">Ej: Tamaño (elige una), Extras (elige varias), Talle, Color, Peso.</p>
+          <h3 className="row" style={{ marginBottom: 4 }}>
+            Variantes y adicionales <Help>El precio de cada opción se suma al precio base. Puede ser negativo (ej. “Chica −$2.500”) o cero.</Help>
+          </h3>
+          <p className="muted small" style={{ margin: '0 0 10px' }}>
+            Preguntas que el cliente responde al agregar el producto. Ej: <b>Tamaño</b> (elige una: Chica, Grande), <b>Extras</b> (elige varias: Huevo, Cheddar), Talle, Color.
+          </p>
           <div className="stack">
-            {p.options.map((g) => (
-              <div key={g.id} className="opt-editor">
-                <div className="inline-input" style={{ gridTemplateColumns: '1fr 150px auto' }}>
-                  <input className="input" placeholder="Nombre del grupo (ej. Tamaño)" value={g.name} onChange={(e) => setGroup(g.id, { name: e.target.value })} />
-                  <select className="input" value={g.type} onChange={(e) => setGroup(g.id, { type: e.target.value as OptionGroup['type'] })}>
-                    <option value="single">Elige una</option>
-                    <option value="multi">Elige varias</option>
-                  </select>
-                  <Button size="sm" variant="danger" iconOnly onClick={() => set('options', p.options.filter((x) => x.id !== g.id))} aria-label="Quitar grupo">
+            {p.options.map((g, gi) => (
+              <div key={g.id} className="opt-group">
+                <div className="opt-head">
+                  <span className="opt-n">{gi + 1}</span>
+                  <input className="input" placeholder="Pregunta o grupo (ej. Tamaño)" value={g.name} onChange={(e) => setGroup(g.id, { name: e.target.value })} aria-label="Nombre del grupo" />
+                  <Button size="sm" variant="ghost" iconOnly onClick={() => set('options', p.options.filter((x) => x.id !== g.id))} aria-label="Quitar grupo" title="Quitar este grupo">
                     <Trash2 />
                   </Button>
                 </div>
-                <div className="row">
-                  <label className="check small">
-                    <input type="checkbox" checked={g.required} onChange={(e) => setGroup(g.id, { required: e.target.checked })} /> Obligatorio
-                  </label>
+                <div className="opt-rules">
+                  <div className="segmented sm" role="radiogroup" aria-label="Cuántas puede elegir">
+                    <button type="button" role="radio" aria-checked={g.type === 'single'} className={g.type === 'single' ? 'on' : ''} onClick={() => setGroup(g.id, { type: 'single' })}>
+                      Elige una
+                    </button>
+                    <button type="button" role="radio" aria-checked={g.type === 'multi'} className={g.type === 'multi' ? 'on' : ''} onClick={() => setGroup(g.id, { type: 'multi' })}>
+                      Puede elegir varias
+                    </button>
+                  </div>
                   {g.type === 'multi' && (
-                    <label className="row small">
-                      Máximo
-                      <input className="input" style={{ width: 70 }} inputMode="numeric" value={g.max} onChange={(e) => setGroup(g.id, { max: Number(e.target.value.replace(/\D/g, '')) || 0 })} />
-                      <span className="muted">(0 = sin límite)</span>
+                    <label className="row nowrap small">
+                      hasta
+                      <input className="input" style={{ width: 56, height: 32 }} inputMode="numeric" value={g.max || ''} placeholder="∞" onChange={(e) => setGroup(g.id, { max: Number(e.target.value.replace(/\D/g, '')) || 0 })} aria-label="Máximo de opciones" />
                     </label>
                   )}
+                  <label className="check small opt-req">
+                    <input type="checkbox" checked={g.required} onChange={(e) => setGroup(g.id, { required: e.target.checked })} />
+                    <span>
+                      <b>Obligatorio</b>
+                      <span className="muted"> · el cliente tiene que elegir sí o sí antes de agregarlo</span>
+                    </span>
+                  </label>
                 </div>
-                {g.choices.map((c) => (
-                  <div key={c.id} className="inline-input">
-                    <input className="input" placeholder="Opción" value={c.name} onChange={(e) => setGroup(g.id, { choices: g.choices.map((x) => (x.id === c.id ? { ...x, name: e.target.value } : x)) })} />
-                    <input
-                      className="input"
-                      placeholder="+ precio"
-                      inputMode="numeric"
-                      value={c.price}
-                      title="Diferencia de precio (puede ser negativa)"
-                      onChange={(e) => {
-                        const n = Number(e.target.value.replace(/[^\d-]/g, ''));
-                        setGroup(g.id, { choices: g.choices.map((x) => (x.id === c.id ? { ...x, price: Number.isFinite(n) ? n : 0 } : x)) });
-                      }}
-                    />
-                    <Button size="sm" variant="ghost" iconOnly onClick={() => setGroup(g.id, { choices: g.choices.filter((x) => x.id !== c.id) })} aria-label="Quitar opción">
-                      <X />
-                    </Button>
-                  </div>
-                ))}
-                <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setGroup(g.id, { choices: [...g.choices, { id: uid(), name: '', price: 0 }] })}>
-                  + Opción
-                </button>
+                <div className="opt-tree">
+                  {g.choices.map((c) => (
+                    <div key={c.id} className="opt-choice">
+                      <span className={`opt-mark ${g.type}`} aria-hidden />
+                      <input className="input" placeholder="Opción (ej. Grande)" value={c.name} onChange={(e) => setGroup(g.id, { choices: g.choices.map((x) => (x.id === c.id ? { ...x, name: e.target.value } : x)) })} aria-label="Nombre de la opción" />
+                      <div className="money-input opt-price" title="Cuánto suma al precio base (puede ser negativo)">
+                        <span>+$</span>
+                        <input
+                          className="input tabular"
+                          inputMode="numeric"
+                          value={c.price || ''}
+                          placeholder="0"
+                          aria-label="Precio extra"
+                          onChange={(e) => {
+                            const n = Number(e.target.value.replace(/[^\d-]/g, ''));
+                            setGroup(g.id, { choices: g.choices.map((x) => (x.id === c.id ? { ...x, price: Number.isFinite(n) ? n : 0 } : x)) });
+                          }}
+                        />
+                      </div>
+                      <Button size="sm" variant="ghost" iconOnly onClick={() => setGroup(g.id, { choices: g.choices.filter((x) => x.id !== c.id) })} aria-label="Quitar opción">
+                        <X />
+                      </Button>
+                    </div>
+                  ))}
+                  <button className="opt-add" type="button" onClick={() => setGroup(g.id, { choices: [...g.choices, { id: uid(), name: '', price: 0 }] })}>
+                    <Plus /> Agregar opción
+                  </button>
+                </div>
+                <div className="opt-sample" aria-hidden>
+                  Así lo ve el cliente: <b>{g.name || 'Grupo'}</b> · {g.type === 'single' ? 'Elegí 1' : g.max ? `Elegí hasta ${g.max}` : 'Elegí las que quieras'}
+                  {g.required ? <span className="opt-badge">Obligatorio</span> : <span className="opt-badge soft">Opcional</span>}
+                </div>
               </div>
             ))}
             <button
@@ -404,7 +445,7 @@ function ProductEditor({
               style={{ alignSelf: 'flex-start' }}
               onClick={() => set('options', [...p.options, { id: uid(), name: '', type: 'single', required: true, max: 0, choices: [{ id: uid(), name: '', price: 0 }] }])}
             >
-              + Grupo de opciones
+              <Plus /> {p.options.length ? 'Agregar otro grupo' : 'Agregar variantes (tamaño, extras…)'}
             </button>
           </div>
         </div>
@@ -435,7 +476,7 @@ function ProductEditor({
         </div>
       </div>
       <aside className="editor-preview">
-        <LivePreview slug={slug} patch={patch} compact />
+        <LivePreview slug={slug} patch={patch} compact focusId={p.name.trim() ? p.id : undefined} />
       </aside>
       </div>
     </Modal>
@@ -506,7 +547,7 @@ function CategoryManager({ categories, businessId, onClose, onChange }: { catego
             setName('');
           }}
         >
-          <input className="input grow" style={{ width: 'auto' }} placeholder="Nueva categoría" value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="input grow" style={{ width: 'auto' }} placeholder="Nombre de la nueva categoría" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
           <button className="btn primary">Agregar</button>
         </form>
       </div>

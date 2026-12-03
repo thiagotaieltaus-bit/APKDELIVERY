@@ -11,6 +11,8 @@ export interface NavItem {
   end?: boolean;
   locked?: boolean;
   section?: string;
+  /** El número va en rojo (pendientes importantes). */
+  alert?: boolean;
 }
 
 export function BackOffice({
@@ -70,7 +72,7 @@ export function BackOffice({
                 <NavLink to={{ pathname: n.to, search: loc.search }} end={n.end}>
                   {n.icon}
                   <span className="truncate">{n.label}</span>
-                  {!!n.count && <span className="count-bubble">{n.count}</span>}
+                  {!!n.count && <span className={`count-bubble${n.alert ? ' alert' : ''}`} title={n.alert ? 'Pendientes importantes' : undefined}>{n.count}</span>}
                 </NavLink>
               </div>
             ))}
@@ -108,9 +110,6 @@ export function BackOffice({
               ))}
             </div>
             {topActions}
-            <Link className="btn ghost sm hide-sm" to="/" title="Ir a la página principal de Geskko">
-              <Globe /> Página principal
-            </Link>
           </header>
           <main className="bo-main" key={loc.pathname}>
             {children}

@@ -181,9 +181,9 @@ export default function Dashboard() {
             color="#0d9488"
             bg="linear-gradient(135deg,#ecfdf9,#d1fae5)"
             art={<TemplatesArt />}
-            title="Plantillas"
+            title="Rubros"
             text="Los puntos de partida por rubro. Todas comparten diseño y funciones."
-            chips={[`${TEMPLATES.length} plantillas`]}
+            chips={[`${TEMPLATES.length} rubros`]}
             to="/admin/plantillas"
           />
           <Module
@@ -193,7 +193,7 @@ export default function Dashboard() {
             bg="linear-gradient(135deg,#fff7ed,#ffedd5)"
             art={<NewClientArt />}
             title="Nuevo cliente"
-            text="Creá una tienda desde una plantilla o copiando otro cliente. Queda andando en minutos."
+            text="Creá una tienda desde un rubro o copiando otro cliente. Queda andando en minutos."
             chips={['Menos de 2 horas']}
             to="/admin/comercios/nuevo"
             cta="Crear"

@@ -63,6 +63,23 @@ fs.mkdirSync(TMP, { recursive: true });
   await p.waitForTimeout(900);
   await snap('carrito');
 
+  // ---------- Turnos (barbería de ejemplo) ----------
+  await go('/barberia-demo');
+  await p.getByText('Corte y barba').first().click();
+  await p.waitForTimeout(600);
+  await p.getByRole('button', { name: /Agregar/ }).last().click();
+  await p.waitForTimeout(400);
+  await p.locator('.cart-bar button').first().click();
+  await p.waitForTimeout(600);
+  await p.getByRole('button', { name: /Continuar/ }).click();
+  await p.waitForTimeout(900);
+  await p.locator('.day-pick button').nth(1).click();
+  await p.waitForTimeout(700);
+  await p.locator('.slot-chips button').nth(2).click();
+  await p.waitForTimeout(300);
+  await snap('turnos');
+  await p.keyboard.press('Escape');
+
   // ---------- Panel del comercio ----------
   await go('/login');
   await p.locator('input[type=email]').fill('pizzeria@demo.com');
@@ -106,12 +123,12 @@ fs.mkdirSync(TMP, { recursive: true });
   await p.keyboard.press('Escape');
 
   await go('/panel/ventas');
-  await p.getByRole('button', { name: '30 días' }).click().catch(() => {});
+  await p.getByRole('button', { name: '30 días', exact: true }).click().catch(() => {});
   await p.waitForTimeout(800);
   await snap('ventas');
 
   const token = await p.evaluate(() => {
-    const d = JSON.parse(localStorage.getItem('pp_demo_db_v4'));
+    const d = JSON.parse(localStorage.getItem('pp_demo_db_v5'));
     const biz = d.businesses.find((x) => x.slug === 'pizzeria-demo');
     return d.orders.find((o) => o.businessId === biz.id && o.status === 'on_the_way').trackingToken;
   });

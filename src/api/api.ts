@@ -3,6 +3,7 @@
 //  - supabase.ts: producción. Las reglas críticas (precios, vencimientos,
 //    permisos) corren en la base de datos.
 
+import type { Busy } from '../lib/booking';
 import type {
   Business,
   BusinessEvent,
@@ -51,6 +52,8 @@ export interface Api {
   listPlans(): Promise<Plan[]>;
   getStore(slug: string): Promise<PublicStore | null>;
   createOrder(slug: string, input: OrderInput): Promise<CreatedOrder>;
+  /** Turnos ya tomados entre dos instantes (ISO), sin datos de clientes. */
+  bookingBusy(slug: string, from: string, to: string): Promise<Busy[]>;
   trackOrder(token: string): Promise<TrackedOrder | null>;
 
   // Comercio (dueño o superadmin)

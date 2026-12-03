@@ -40,7 +40,7 @@ export default function Styles() {
 
   return (
     <>
-      <PageHead title="Estilos" sub={`${allStyles(p.styles).length} estilos disponibles para tus clientes`} actions={<Segmented value={cat} onChange={setCat} options={[{ value: 'todos', label: 'Todos' }, ...STYLE_CATEGORIES.map((c) => ({ value: c.key, label: c.label }))]} />} />
+      <PageHead title="Estilos" sub={`${allStyles(p.styles).length} estilos: solo cambian cómo se ve la tienda (colores, letra, tarjetas). El rubro define qué vende y cómo trabaja.`} actions={<Segmented value={cat} onChange={setCat} options={[{ value: 'todos', label: 'Todos' }, ...STYLE_CATEGORIES.map((c) => ({ value: c.key, label: c.label }))]} />} />
       <HelpNote title="Tu biblioteca de estilos">
         Para crear uno nuevo: entrá al panel de un cliente → <strong>Apariencia</strong>, armá el diseño que te guste y tocá <strong>Guardar como estilo</strong>. Acá podés cambiarles el nombre o borrar los tuyos. Los de fábrica no se borran, pero sí se pueden renombrar.
       </HelpNote>
