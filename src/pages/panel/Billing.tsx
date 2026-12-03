@@ -1,6 +1,7 @@
 import { CalendarClock, Check, Copy, CreditCard, Crown, MessageCircle, Receipt, ShieldCheck, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../../api';
+import { Help } from '../../components/Help';
 import { PageHead } from '../../components/Layout';
 import { Button, EmptyState, PageSkeleton, Ring, StateBadge, formatDate, formatDateLong, useAsync, useToast } from '../../components/ui';
 import { diffDays, money, todayISO, waLink } from '../../lib/domain';
@@ -80,7 +81,7 @@ export default function Billing() {
                 <div className="icon-tile tone-green">
                   <Wallet />
                 </div>
-                <h3>Cómo pagar</h3>
+                <h3 className="row">Cómo pagar <Help>Pagá antes del vencimiento: los días se suman al plan actual, no perdés ninguno.</Help></h3>
               </div>
             </div>
             <ol className="stack" style={{ margin: 0, padding: 0, listStyle: 'none' }}>

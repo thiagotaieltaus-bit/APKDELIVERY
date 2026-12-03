@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowRight, Bell, CalendarClock, CheckCircle2, CircleDollarSign, Crown, PauseCircle, ShoppingBag, TrendingUp, Users } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../api';
+import { Help } from '../../components/Help';
 import { ClientsArt, NewClientArt, PaymentsArt, TemplatesArt } from '../../components/Illustrations';
 import { PlanBadge, StateBadge, formatDate, greeting, useAsync, useAuth } from '../../components/ui';
 import { money, todayISO, waLink } from '../../lib/domain';
@@ -70,7 +71,7 @@ export default function Dashboard() {
             <Bell />
           </div>
           <div>
-            <h2 style={{ margin: 0 }}>Para vos hoy</h2>
+            <h2 className="row" style={{ margin: 0 }}>Para vos hoy <Help>Se arma solo con tus clientes: quién vence esta semana, quién está en gracia (venció pero la tienda sigue andando) y qué tiendas se pausaron por falta de pago.</Help></h2>
             <div className="muted small">Lo que necesita tu atención. Tocá un renglón para ir a resolverlo.</div>
           </div>
         </div>
@@ -107,7 +108,7 @@ export default function Dashboard() {
           </div>
           <div className="grow" style={{ minWidth: 240 }}>
             <div className="eyebrow">Próximos vencimientos</div>
-            <h2 style={{ margin: '0.2rem 0 0.7rem' }}>Quién paga primero</h2>
+            <h2 className="row" style={{ margin: '0.2rem 0 0.7rem' }}>Quién paga primero <Help>Tus clientes ordenados por fecha de vencimiento. Tocá uno para ir a su ficha y registrar el pago.</Help></h2>
             <div className="row" style={{ gap: '0.45rem' }}>
               {upcoming.map((s, i) => (
                 <Link key={s.business.id} to={`/admin/comercios/${s.business.id}`} className="due-chip">

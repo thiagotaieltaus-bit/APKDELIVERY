@@ -2,6 +2,7 @@ import { Check, Copy, KeyRound, LayoutTemplate, RefreshCw, Rocket, Store as Stor
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
+import { HelpNote } from '../../components/Help';
 import { OwnerSetupError } from '../../api/api';
 import { PageHead } from '../../components/Layout';
 import { Button, Field, useAsync, useToast } from '../../components/ui';
@@ -95,6 +96,7 @@ export default function NewBusiness() {
               </label>
             ))}
           </div>
+          <HelpNote title="¿Plantilla o copia?">La plantilla arranca con productos de ejemplo del rubro. Copiar un cliente sirve cuando el nuevo es parecido a uno que ya armaste: se copian diseño, horarios y catálogo.</HelpNote>
           <Field label="…o copiar un cliente existente (diseño, configuración y catálogo)">
             <select className="input" value={isDup ? source : ''} onChange={(e) => setSource(e.target.value || 'tpl:generico')}>
               <option value="">— No copiar —</option>

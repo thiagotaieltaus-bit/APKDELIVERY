@@ -2,15 +2,27 @@
   --brand: #2563eb;
   --brand2: #0f172a;
   --store-font: var(--font);
+  --store-head: var(--store-font);
+  --r-card: 18px;
+  --r-sm: 12px;
+  --r-pill: 999px;
+  --r-btn: 12px;
+  --track: #eceef4;
   font-family: var(--store-font);
   min-height: 100vh;
-  background: #f6f7fa;
+  background: var(--bg);
+  color: var(--text);
   padding-bottom: 110px;
 }
 .store h1,
 .store h2,
-.store h3 {
-  font-family: var(--store-font);
+.store h3,
+.store .p-name,
+.store .modal-head h2 {
+  font-family: var(--store-head);
+}
+.store .btn {
+  border-radius: var(--r-btn);
 }
 .store .btn.primary {
   background: linear-gradient(180deg, color-mix(in srgb, var(--brand) 88%, #fff), var(--brand));
@@ -66,8 +78,8 @@
   position: relative;
   z-index: 2;
   margin-top: -64px;
-  background: #fff;
-  border-radius: 24px;
+  background: var(--surface);
+  border-radius: var(--r-card);
   padding: 1.1rem 1.2rem 1.15rem;
   box-shadow: 0 18px 40px -20px rgb(15 23 42 / 0.35);
   border: 1px solid var(--border);
@@ -79,9 +91,9 @@
 .store-logo {
   width: 84px;
   height: 84px;
-  border-radius: 22px;
+  border-radius: calc(var(--r-card) * 1.1);
   margin-top: -44px;
-  border: 4px solid #fff;
+  border: 4px solid var(--surface);
   background: linear-gradient(135deg, var(--brand), var(--brand2));
   color: #fff;
   display: grid;
@@ -109,9 +121,9 @@
   font-size: 0.8rem;
   font-weight: 500;
   color: var(--text-2);
-  background: #f4f5f8;
-  border: 1px solid #eceef3;
-  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
   padding: 0.25rem 0.65rem;
   font-family: var(--font);
 }
@@ -125,7 +137,7 @@ button.store-chip {
   transition: background 0.15s;
 }
 button.store-chip:hover {
-  background: #eceef3;
+  background: var(--border);
 }
 .status-pill {
   display: inline-flex;
@@ -160,7 +172,7 @@ button.store-chip:hover {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgb(246 247 250 / 0.9);
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
   backdrop-filter: saturate(1.4) blur(10px);
   margin: 0.9rem -16px 0;
   padding: 0.6rem 16px;
@@ -189,8 +201,8 @@ button.store-chip:hover {
 }
 .cat-tabs button {
   border: 1px solid var(--border);
-  background: #fff;
-  border-radius: 999px;
+  background: var(--surface);
+  border-radius: var(--r-pill);
   padding: 0 0.95rem;
   height: 36px;
   font: inherit;
@@ -293,8 +305,8 @@ button.store-chip:hover {
 }
 .p-card {
   position: relative;
-  background: #fff;
-  border-radius: 18px;
+  background: var(--surface);
+  border-radius: var(--r-card);
   border: 1px solid var(--border);
   overflow: hidden;
   cursor: pointer;
@@ -332,7 +344,7 @@ button.store-chip:hover {
   position: relative;
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 14%, #fff), color-mix(in srgb, var(--brand2) 10%, #fff));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 14%, var(--surface)), color-mix(in srgb, var(--brand2) 10%, var(--surface)));
 }
 .p-img img {
   width: 100%;
@@ -350,7 +362,7 @@ button.store-chip:hover {
   place-items: center;
   font-size: 2.4rem;
   font-weight: 800;
-  color: color-mix(in srgb, var(--brand) 55%, #fff);
+  color: color-mix(in srgb, var(--brand) 55%, var(--surface));
 }
 .p-img .in-cart {
   position: absolute;
@@ -414,7 +426,7 @@ button.store-chip:hover {
 .p-add {
   width: 34px;
   height: 34px;
-  border-radius: 11px;
+  border-radius: var(--r-btn);
   background: var(--brand);
   color: #fff;
   display: grid;
@@ -471,7 +483,7 @@ button.store-chip:hover {
   gap: 0.75rem;
   padding: 0 0.6rem 0 1rem;
   border: none;
-  border-radius: 18px;
+  border-radius: var(--r-card);
   background: var(--brand2);
   color: #fff;
   font: inherit;
@@ -530,7 +542,7 @@ button.store-chip:hover {
   margin: 0 -1.25rem 1rem;
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 14%, #fff), color-mix(in srgb, var(--brand2) 10%, #fff));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 14%, var(--surface)), color-mix(in srgb, var(--brand2) 10%, var(--surface)));
 }
 .sheet-img img {
   width: 100%;
@@ -540,7 +552,7 @@ button.store-chip:hover {
 }
 .opt-group {
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--r-sm);
   margin-bottom: 0.75rem;
   overflow: hidden;
   transition: border-color 0.2s;
@@ -579,11 +591,11 @@ button.store-chip:hover {
   padding: 0.7rem 0.9rem;
   gap: 0.75rem;
   cursor: pointer;
-  border-top: 1px solid #f0f2f6;
+  border-top: 1px solid var(--border);
   transition: background 0.15s;
 }
 .opt:hover {
-  background: #fafbfd;
+  background: var(--surface-2);
 }
 .opt.disabled {
   opacity: 0.45;
@@ -598,7 +610,7 @@ button.store-chip:hover {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  border: 2px solid #cbd2df;
+  border: 2px solid var(--border-strong);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -629,14 +641,14 @@ button.store-chip:hover {
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--border-strong);
-  border-radius: 12px;
+  border-radius: var(--r-sm);
   overflow: hidden;
-  background: #fff;
+  background: var(--surface);
   flex-shrink: 0;
 }
 .qty button {
   border: none;
-  background: #fff;
+  background: var(--surface);
   width: 40px;
   height: 42px;
   cursor: pointer;
@@ -646,7 +658,7 @@ button.store-chip:hover {
   transition: background 0.15s;
 }
 .qty button:hover:not(:disabled) {
-  background: #f3f5f9;
+  background: var(--surface-2);
 }
 .qty button:disabled {
   color: var(--faint);
@@ -693,7 +705,7 @@ button.store-chip:hover {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #eceef4;
+  background: var(--track);
   color: var(--muted);
   font-size: 0.72rem;
   transition: all 0.25s;
@@ -708,7 +720,7 @@ button.store-chip:hover {
 .steps .line {
   flex: 1;
   height: 2px;
-  background: #eceef4;
+  background: var(--track);
   border-radius: 2px;
   overflow: hidden;
 }
@@ -723,7 +735,7 @@ button.store-chip:hover {
   display: flex;
   gap: 0.75rem;
   padding: 0.8rem 0;
-  border-bottom: 1px solid #f0f2f6;
+  border-bottom: 1px solid var(--border);
   animation: fade-up 0.3s var(--ease) both;
 }
 .cart-line:last-of-type {
@@ -732,10 +744,10 @@ button.store-chip:hover {
 .cart-line .ci {
   width: 58px;
   height: 58px;
-  border-radius: 12px;
+  border-radius: var(--r-sm);
   object-fit: cover;
   flex-shrink: 0;
-  background: #f1f3f7;
+  background: var(--surface-2);
 }
 .pick-grid {
   display: grid;
@@ -745,8 +757,8 @@ button.store-chip:hover {
 .pick {
   position: relative;
   border: 1.5px solid var(--border);
-  background: #fff;
-  border-radius: 14px;
+  background: var(--surface);
+  border-radius: var(--r-sm);
   padding: 0.7rem 0.75rem;
   font: inherit;
   font-family: var(--font);
@@ -778,7 +790,7 @@ button.store-chip:hover {
 }
 .pick.on {
   border-color: var(--brand);
-  background: color-mix(in srgb, var(--brand) 6%, #fff);
+  background: color-mix(in srgb, var(--brand) 6%, var(--surface));
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 14%, transparent);
 }
 .pick.on svg {
@@ -797,8 +809,8 @@ button.store-chip:hover {
 }
 .slot-chips button {
   border: 1.5px solid var(--border);
-  background: #fff;
-  border-radius: 999px;
+  background: var(--surface);
+  border-radius: var(--r-pill);
   padding: 0.35rem 0.8rem;
   font: inherit;
   font-family: var(--font);
@@ -811,12 +823,12 @@ button.store-chip:hover {
 .slot-chips button.on {
   border-color: var(--brand);
   color: var(--brand);
-  background: color-mix(in srgb, var(--brand) 6%, #fff);
+  background: color-mix(in srgb, var(--brand) 6%, var(--surface));
 }
 .totals {
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--r-sm);
   padding: 0.8rem 0.95rem;
   font-family: var(--font);
 }
@@ -838,9 +850,9 @@ button.store-chip:hover {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  border: 1.5px dashed color-mix(in srgb, var(--brand) 40%, #fff);
-  background: color-mix(in srgb, var(--brand) 5%, #fff);
-  border-radius: 14px;
+  border: 1.5px dashed color-mix(in srgb, var(--brand) 40%, var(--surface));
+  background: color-mix(in srgb, var(--brand) 5%, var(--surface));
+  border-radius: var(--r-sm);
   padding: 0.6rem 0.6rem 0.6rem 0.9rem;
   font-family: var(--font);
 }
@@ -854,8 +866,8 @@ button.store-chip:hover {
 }
 .ticket {
   position: relative;
-  background: #fff;
-  border-radius: 20px;
+  background: var(--surface);
+  border-radius: var(--r-card);
   padding: 1.1rem 1.2rem;
   margin: 1.2rem 0;
   text-align: left;
@@ -872,7 +884,7 @@ button.store-chip:hover {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #f6f7fa;
+  background: var(--bg);
   border: 1px solid var(--border);
 }
 .ticket::before {
@@ -929,7 +941,7 @@ button.store-chip:hover {
   top: 17px;
   height: 4px;
   border-radius: 4px;
-  background: #eceef4;
+  background: var(--track);
   overflow: hidden;
 }
 .track-progress .rail i {
@@ -957,8 +969,8 @@ button.store-chip:hover {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #fff;
-  border: 2px solid #e2e6ee;
+  background: var(--surface);
+  border: 2px solid var(--border-strong);
   color: var(--faint);
   transition: all 0.4s var(--ease);
   z-index: 1;
@@ -967,10 +979,10 @@ button.store-chip:hover {
   width: 17px;
   height: 17px;
 }
-.tp-step.done {
+.tp-step.is-done {
   color: var(--text-2);
 }
-.tp-step.done .ic {
+.tp-step.is-done .ic {
   background: var(--brand);
   border-color: var(--brand);
   color: #fff;
@@ -978,4 +990,279 @@ button.store-chip:hover {
 .tp-step.current .ic {
   --pulse: color-mix(in srgb, var(--brand) 45%, transparent);
   animation: pulse-ring 1.8s infinite;
+}
+
+/* =========================================================================
+   Variantes de estilo (tema de cada comercio)
+   ========================================================================= */
+.store.surface-light {
+  --bg: #f6f7fa;
+}
+.store.surface-cream {
+  --bg: #f6efe4;
+  --surface: #fffaf2;
+  --surface-2: #f3e9da;
+  --text: #2b2118;
+  --text-2: #4a3b2c;
+  --muted: #7a6a58;
+  --faint: #a89784;
+  --border: #e8dcc9;
+  --border-strong: #dccbb2;
+  --track: #eadfcd;
+}
+.store.surface-dark {
+  --bg: #0d0f13;
+  --surface: #171a20;
+  --surface-2: #1f232b;
+  --text: #f2f4f7;
+  --text-2: #d5dae2;
+  --muted: #9aa3b2;
+  --faint: #6b7483;
+  --border: #272c35;
+  --border-strong: #353b46;
+  --track: #2a2f39;
+  color-scheme: dark;
+}
+.store.surface-dark .store-card,
+.store.surface-dark .p-card {
+  box-shadow: none;
+}
+.store.surface-dark .cart-bar button {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.store.surface-dark .cat-tabs button.on {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--on-brand);
+}
+.store.surface-dark .status-pill.open {
+  background: rgb(34 197 94 / 0.15);
+  color: #4ade80;
+}
+.store.surface-dark .status-pill.closed {
+  background: rgb(239 68 68 / 0.15);
+  color: #f87171;
+}
+.store.surface-dark .alert.warn {
+  background: rgb(245 158 11 / 0.12);
+  border-color: rgb(245 158 11 / 0.3);
+  color: #fcd34d;
+}
+
+/* Texto legible sobre el color de la marca */
+.store .btn.primary,
+.store .p-add,
+.store .p-img .in-cart,
+.store .steps .s.on b,
+.store .tp-step.is-done .ic,
+.store .cart-bar .bag b {
+  color: var(--on-brand);
+}
+.store .opt.on .ind svg {
+  color: var(--on-brand);
+}
+.store .cat-tabs button.on {
+  color: var(--on-brand2);
+}
+
+/* Animación: none = nada se mueve; subtle = solo transiciones cortas */
+.store.motion-none *,
+.store.motion-none *::before,
+.store.motion-none *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.store.motion-none .p-card:hover:not(:disabled),
+.store.motion-subtle .p-card:hover:not(:disabled) {
+  transform: none;
+}
+.store.motion-none .p-card:hover:not(:disabled) .p-img img,
+.store.motion-subtle .p-card:hover:not(:disabled) .p-img img,
+.store.motion-subtle .p-card:hover:not(:disabled) .p-add {
+  transform: none;
+}
+.store.motion-subtle .hero .img {
+  animation: none;
+}
+.store.motion-subtle .p-card {
+  animation-duration: 0.25s;
+  animation-delay: 0s;
+}
+
+/* Portada */
+.store.hero-compact .hero {
+  height: 120px;
+}
+.store.hero-compact .store-card {
+  margin-top: -36px;
+}
+.store.hero-compact .store-logo {
+  width: 64px;
+  height: 64px;
+  margin-top: -30px;
+  font-size: 1.5rem;
+}
+.store.hero-centered .hero {
+  height: 240px;
+}
+.store.hero-centered .store-card {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-top: -80px;
+}
+.store.hero-centered .store-card .spread {
+  flex-direction: column;
+  align-items: center !important;
+  gap: 0.4rem;
+}
+.store.hero-centered .store-logo {
+  margin-top: -60px;
+}
+.store.hero-centered .store-chips {
+  justify-content: center;
+}
+
+/* Tamaño de imagen */
+.store.img-s .p-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(46%, 170px), 1fr));
+}
+.store.img-s .p-img {
+  aspect-ratio: 16 / 10;
+}
+.store.img-l .p-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+.store.img-l .p-img {
+  aspect-ratio: 1 / 1;
+}
+.store.img-s .p-list .p-img {
+  width: 84px;
+  min-height: 84px;
+}
+.store.img-l .p-list .p-img {
+  width: 150px;
+  min-height: 150px;
+}
+
+/* Diseño "magazine": foto protagonista */
+.p-mag {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: 18px;
+}
+.p-mag .p-img {
+  aspect-ratio: 16 / 10;
+}
+.store.img-l .p-mag .p-img {
+  aspect-ratio: 4 / 3;
+}
+.store.img-s .p-mag .p-img {
+  aspect-ratio: 21 / 9;
+}
+.p-mag .p-body {
+  padding: 1rem 1.1rem 1.1rem;
+}
+.p-mag .p-name {
+  font-size: 1.25rem;
+}
+.p-mag .p-desc {
+  -webkit-line-clamp: 3;
+  font-size: 0.9rem;
+}
+
+/* Diseño "compact": grilla densa */
+.p-compact {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(30%, 150px), 1fr));
+  gap: 8px;
+}
+.store.img-l .p-compact {
+  grid-template-columns: repeat(auto-fill, minmax(min(46%, 190px), 1fr));
+}
+.p-compact .p-img {
+  aspect-ratio: 1 / 1;
+}
+.p-compact .p-body {
+  padding: 0.5rem 0.6rem 0.6rem;
+}
+.p-compact .p-name {
+  font-size: 0.85rem;
+}
+.p-compact .p-desc {
+  display: none;
+}
+.p-compact .p-price {
+  font-size: 0.9rem;
+}
+.p-compact .p-add {
+  width: 28px;
+  height: 28px;
+}
+.p-compact .p-add svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Diseño "menu": carta sin fotos */
+.p-menu {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  padding: 0.4rem 1.1rem;
+}
+.m-item {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  width: 100%;
+  background: none;
+  border: none;
+  border-bottom: 1px dashed var(--border-strong);
+  padding: 0.85rem 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.m-item:last-child {
+  border-bottom: none;
+}
+.m-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.m-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.m-line .p-name {
+  font-size: 1.05rem;
+}
+.m-line .dots {
+  flex: 1;
+  border-bottom: 2px dotted var(--border-strong);
+  transform: translateY(-4px);
+  min-width: 16px;
+}
+.m-line .p-price {
+  white-space: nowrap;
+}
+.m-item .p-desc {
+  margin-top: 2px;
+}
+.m-item .p-add {
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+}
+.m-item .p-add svg {
+  width: 15px;
+  height: 15px;
+}
+
+.store.hero-centered .store-card > .grow {
+  width: 100%;
 }

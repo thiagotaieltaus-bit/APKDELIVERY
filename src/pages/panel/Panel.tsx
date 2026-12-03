@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { BoardArt } from '../../components/Illustrations';
+import { HelpToggle } from '../../components/Help';
 import { BackOffice, type NavItem } from '../../components/Layout';
 import { PageSkeleton, StateBadge, useAuth, useAsync } from '../../components/ui';
 import { accessState, diffDays, todayISO } from '../../lib/domain';
@@ -100,17 +101,20 @@ export default function Panel() {
         topActions={
           <div className="row nowrap">
             <StateBadge state={state} />
-            <a className="btn sm" href={`/${b.slug}`} target="_blank" rel="noreferrer">
-              <ExternalLink className="i-slide" /> <span className="hide-sm">Ver tienda</span>
+            <a className="btn primary" href={`/${b.slug}`} target="_blank" rel="noreferrer">
+              <ExternalLink className="i-slide" /> Ver mi tienda
             </a>
           </div>
         }
         footer={
-          session.role === 'superadmin' ? (
-            <Link className="btn soft sm block" to={`/admin/comercios/${b.id}`}>
-              ← Volver al panel de control
-            </Link>
-          ) : null
+          <>
+            <HelpToggle />
+            {session.role === 'superadmin' && (
+              <Link className="btn soft sm block" to={`/admin/comercios/${b.id}`}>
+                ← Volver al panel de control
+              </Link>
+            )}
+          </>
         }
       >
         {session.role === 'superadmin' && (

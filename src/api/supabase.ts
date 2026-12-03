@@ -115,6 +115,8 @@ const toPlatform = (r: Row): PlatformSettings => ({
   periodDays: r.period_days,
   adminWhatsapp: r.admin_whatsapp,
   transferAlias: r.transfer_alias,
+  contactEmail: r.contact_email ?? '',
+  styles: { custom: r.style_presets?.custom ?? [], names: r.style_presets?.names ?? {} },
 });
 
 function check<T>(res: { data: T | null; error: { message: string } | null }): T {
@@ -337,6 +339,10 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
     async createOwner(businessId, email, password) {
       await callAdminUsers({ action: 'create_owner', businessId, email: email.trim(), password });
     },
+    async setOwnerEmail(businessId, email) {
+      await callAdminUsers({ action: 'set_email', businessId, email: email.trim() });
+      return toBusiness(check(await sb.from('businesses').select('*').eq('id', businessId).single()));
+    },
     async setOwnerPassword(businessId, password) {
       await callAdminUsers({ action: 'set_password', businessId, password });
     },
@@ -350,7 +356,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
         check(
           await sb
             .from('platform_settings')
-            .update({ brand_name: s.brandName, setup_fee: s.setupFee, default_grace_days: s.defaultGraceDays, period_days: s.periodDays, admin_whatsapp: s.adminWhatsapp, transfer_alias: s.transferAlias })
+            .update({ brand_name: s.brandName, setup_fee: s.setupFee, default_grace_days: s.defaultGraceDays, period_days: s.periodDays, admin_whatsapp: s.adminWhatsapp, transfer_alias: s.transferAlias, contact_email: s.contactEmail, style_presets: s.styles })
             .eq('id', 1)
             .select('*')
             .single(),

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api';
+import { Help } from '../../components/Help';
 import { PageHead } from '../../components/Layout';
 import { Button, Modal, PageSkeleton, Segmented, Switch, formatTime, timeAgo, useAsync, useNow, useToast } from '../../components/ui';
 import { DEFAULT_MESSAGES, ORDER_FLOW, PAYMENT_LABEL, TIMEZONE, fillMessage, money, orderStatusLabel, todayISO, waLink } from '../../lib/domain';
@@ -153,6 +154,7 @@ function Board() {
               <span className="dot live" /> En vivo
             </span>
             Últimas 36 horas · arrastrá las tarjetas o usá los botones
+            <Help>Cada vez que cambiás el estado aparece un aviso para mandarle WhatsApp al cliente con el mensaje ya escrito. Las tarjetas en rojo llevan mucho tiempo esperando.</Help>
           </span>
         }
         actions={

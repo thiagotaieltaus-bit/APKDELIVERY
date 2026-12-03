@@ -155,7 +155,7 @@ export function PageSkeleton({ rows = 4 }: { rows?: number }) {
 }
 
 let openModals = 0;
-export function Modal({ title, onClose, children, footer, wide, icon }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; icon?: ReactNode }) {
+export function Modal({ title, onClose, children, footer, wide, xwide, icon }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; icon?: ReactNode }) {
   const [closing, setClosing] = useState(false);
   const closeRef = useRef(onClose);
   useEffect(() => {
@@ -178,7 +178,7 @@ export function Modal({ title, onClose, children, footer, wide, icon }: { title:
   }, [close]);
   return (
     <div className={`modal-back ${closing ? 'closing' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} style={wide ? { maxWidth: 780 } : undefined}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} style={xwide ? { maxWidth: 1180 } : wide ? { maxWidth: 780 } : undefined}>
         <div className="handle" />
         <div className="modal-head">
           <div className="row nowrap" style={{ minWidth: 0 }}>

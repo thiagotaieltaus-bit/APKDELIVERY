@@ -43,7 +43,7 @@ export function baseSettings(): BusinessSettings {
   };
 }
 
-export const BASE_THEME: Theme = { primary: '#2563eb', secondary: '#0f172a', font: 'moderna', cardStyle: 'grid' };
+export const BASE_THEME: Theme = { primary: '#2563eb', secondary: '#0f172a', font: 'moderna', cardStyle: 'grid', radius: 'md', imageSize: 'm', motion: 'subtle', surface: 'light', hero: 'cover', buttons: 'rounded', presetId: 'gen-clasico' };
 
 export const TEMPLATES: BusinessTemplate[] = [
   {
@@ -81,7 +81,7 @@ export const TEMPLATES: BusinessTemplate[] = [
     cover: '/demo/portada-gastronomia.svg',
     name: 'Gastronomía',
     description: 'Pizzerías, hamburgueserías, rotiserías, cafeterías. Tamaños, extras, delivery por zonas.',
-    theme: { primary: '#dc2626', secondary: '#1c1917', font: 'redondeada', cardStyle: 'grid' },
+    theme: { primary: '#dc2626', secondary: '#1c1917', font: 'redondeada', cardStyle: 'grid', radius: 'md', imageSize: 'm', motion: 'subtle', surface: 'light', hero: 'cover', buttons: 'rounded', presetId: 'gas-clasico' },
     tagline: 'Pedí online, te lo llevamos caliente',
     settings: {
       labels: { catalog: 'Menú', cta: 'Hacer pedido' },
@@ -152,7 +152,7 @@ export const TEMPLATES: BusinessTemplate[] = [
     cover: '/demo/portada-indumentaria.svg',
     name: 'Indumentaria',
     description: 'Ropa, calzado y accesorios. Talles y colores, envío a domicilio o retiro.',
-    theme: { primary: '#111827', secondary: '#be185d', font: 'condensada', cardStyle: 'grid' },
+    theme: { primary: '#111111', secondary: '#111111', font: 'geometrica', cardStyle: 'grid', radius: 'none', imageSize: 'l', motion: 'none', surface: 'light', hero: 'compact', buttons: 'square', presetId: 'ind-minimal' },
     tagline: 'Elegí, pedí y coordinamos el envío por WhatsApp',
     settings: {
       labels: { catalog: 'Catálogo', cta: 'Comprar' },
@@ -198,7 +198,7 @@ export const TEMPLATES: BusinessTemplate[] = [
     cover: '/demo/portada-comercio.svg',
     name: 'Comercio general',
     description: 'Almacenes, dietéticas, kioscos, regalerías. Lista compacta y pedido mínimo.',
-    theme: { primary: '#15803d', secondary: '#14532d', font: 'moderna', cardStyle: 'list' },
+    theme: { primary: '#15803d', secondary: '#14532d', font: 'moderna', cardStyle: 'list', radius: 'sm', imageSize: 's', motion: 'none', surface: 'light', hero: 'compact', buttons: 'rounded', presetId: 'com-almacen' },
     tagline: 'Armá tu pedido y te lo preparamos',
     settings: {
       labels: { catalog: 'Productos', cta: 'Hacer pedido' },

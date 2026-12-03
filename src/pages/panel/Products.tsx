@@ -1,7 +1,9 @@
 import { ArrowDown, ArrowUp, FolderTree, Package, Plus, Search, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { api } from '../../api';
 import { PageHead } from '../../components/Layout';
+import { LivePreview, WithPreview } from '../../components/LivePreview';
+import { Help, HelpNote } from '../../components/Help';
 import { Button, EmptyState, Field, ImageInput, Modal, PageSkeleton, Switch, Thumb, useAsync, useToast } from '../../components/ui';
 import { money, uid } from '../../lib/domain';
 import type { Category, OptionGroup, Product } from '../../lib/types';
@@ -15,6 +17,7 @@ export default function Products() {
   const [editing, setEditing] = useState<Product | null>(null);
   const [showCats, setShowCats] = useState(false);
   const [q, setQ] = useState('');
+  const listPatch = useMemo(() => ({ products: prods.data, categories: cats.data }), [prods.data, cats.data]);
 
   if (!cats.data || !prods.data) return <PageSkeleton />;
   const categories = cats.data;
@@ -63,6 +66,10 @@ export default function Products() {
           </>
         }
       />
+      <WithPreview slug={b.slug} patch={listPatch}>
+      <HelpNote title="Tus productos">
+        Cambiá el precio directo en la lista y apretá Enter. Con los interruptores marcás “sin stock” u ocultás un producto. Tocá el nombre para editar foto, descripción y variantes: mientras lo editás ves cómo queda en el teléfono.
+      </HelpNote>
       <div className="input-icon anim-in" style={{ maxWidth: 360, marginBottom: 16 }}>
         <Search />
         <input className="input" placeholder="Buscar producto…" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -82,7 +89,7 @@ export default function Products() {
               </Button>
             </div>
             <div className="table-wrap">
-              <table>
+              <table style={{ minWidth: 640 }}>
                 <tbody>
                   {g.items.map((p) => (
                     <tr key={p.id}>
@@ -98,10 +105,10 @@ export default function Products() {
                       <td style={{ width: 130 }}>
                         <PriceInput value={p.price} onSave={(price) => quick(p, { price })} />
                       </td>
-                      <td style={{ width: 140 }}>
+                      <td style={{ width: 140, whiteSpace: 'nowrap' }}>
                         <Switch checked={p.inStock} color="var(--green)" onChange={(v) => quick(p, { inStock: v })} label={<span className="small">{p.inStock ? 'Hay stock' : <span style={{ color: 'var(--bad)' }}>Sin stock</span>}</span>} />
                       </td>
-                      <td style={{ width: 130 }}>
+                      <td style={{ width: 130, whiteSpace: 'nowrap' }}>
                         <Switch checked={p.active} onChange={(v) => quick(p, { active: v })} label={<span className="small">{p.active ? 'Visible' : 'Oculto'}</span>} />
                       </td>
                     </tr>
@@ -117,9 +124,12 @@ export default function Products() {
           </div>
         ))}
       </div>
+      </WithPreview>
       {editing && (
         <ProductEditor
           product={editing}
+          slug={b.slug}
+          allProducts={prods.data}
           categories={categories}
           onClose={() => setEditing(null)}
           onSaved={(p) => {
@@ -154,7 +164,8 @@ function PriceInput({ value, onSave }: { value: number; onSave: (v: number) => v
   const [v, setV] = useState(String(value));
   return (
     <input
-      className="input"
+      className="input tabular"
+      style={{ minWidth: 104 }}
       inputMode="numeric"
       value={v}
       aria-label="Precio"
@@ -165,8 +176,29 @@ function PriceInput({ value, onSave }: { value: number; onSave: (v: number) => v
   );
 }
 
-function ProductEditor({ product, categories, onClose, onSaved, onDeleted }: { product: Product; categories: Category[]; onClose: () => void; onSaved: (p: Product) => void; onDeleted: (id: string) => void }) {
+function ProductEditor({
+  product,
+  slug,
+  allProducts,
+  categories,
+  onClose,
+  onSaved,
+  onDeleted,
+}: {
+  product: Product;
+  slug: string;
+  allProducts: Product[];
+  categories: Category[];
+  onClose: () => void;
+  onSaved: (p: Product) => void;
+  onDeleted: (id: string) => void;
+}) {
   const [p, setP] = useState<Product>(structuredClone(product));
+  const patch = useMemo(() => {
+    const draft = { ...p, name: p.name || 'Producto nuevo' };
+    const exists = allProducts.some((x) => x.id === p.id);
+    return { products: exists ? allProducts.map((x) => (x.id === p.id ? draft : x)) : [...allProducts, draft], categories };
+  }, [p, allProducts, categories]);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const isNew = !product.name;
@@ -195,7 +227,8 @@ function ProductEditor({ product, categories, onClose, onSaved, onDeleted }: { p
   }
 
   return (
-    <Modal title={isNew ? 'Nuevo producto' : 'Editar producto'} onClose={onClose} wide>
+    <Modal title={isNew ? 'Nuevo producto' : 'Editar producto'} onClose={onClose} xwide>
+      <div className="editor-split">
       <div className="stack">
         <div className="grid2">
           <Field label="Nombre">
@@ -227,7 +260,7 @@ function ProductEditor({ product, categories, onClose, onSaved, onDeleted }: { p
         </div>
 
         <div>
-          <h3>Variantes y adicionales</h3>
+          <h3 className="row">Variantes y adicionales <Help>Ej: Tamaño (elige una), Extras (elige varias). El precio de cada opción se suma al precio base; puede ser negativo (ej. “Chica −$2.500”).</Help></h3>
           <p className="muted small">Ej: Tamaño (elige una), Extras (elige varias), Talle, Color, Peso.</p>
           <div className="stack">
             {p.options.map((g) => (
@@ -312,6 +345,10 @@ function ProductEditor({ product, categories, onClose, onSaved, onDeleted }: { p
             </button>
           </div>
         </div>
+      </div>
+      <aside className="editor-preview">
+        <LivePreview slug={slug} patch={patch} compact />
+      </aside>
       </div>
     </Modal>
   );

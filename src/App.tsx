@@ -9,6 +9,7 @@ import TrackingPage from './pages/store/Tracking';
 const Login = lazy(() => import('./pages/Login'));
 const Panel = lazy(() => import('./pages/panel/Panel'));
 const Admin = lazy(() => import('./pages/admin/Admin'));
+const Legal = lazy(() => import('./pages/Legal'));
 
 export default function App() {
   return (
@@ -19,6 +20,8 @@ export default function App() {
             <Routes>
               <Route path="/" element={<Landing />} />
               <Route path="/login" element={<Login />} />
+              <Route path="/terminos" element={<Legal kind="terminos" />} />
+              <Route path="/privacidad" element={<Legal kind="privacidad" />} />
               <Route path="/panel/*" element={<Panel />} />
               <Route path="/admin/*" element={<Admin />} />
               <Route path="/:slug/pedido/:token" element={<TrackingPage />} />

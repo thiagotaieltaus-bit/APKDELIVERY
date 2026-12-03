@@ -698,3 +698,10 @@ create policy "images: modificar su carpeta" on storage.objects for update to au
   using (bucket_id = 'images' and public.can_access(((storage.foldername(name))[1])::uuid));
 create policy "images: borrar su carpeta" on storage.objects for delete to authenticated
   using (bucket_id = 'images' and public.can_access(((storage.foldername(name))[1])::uuid));
+
+-- ===== supabase/migrations/20261203000004_estilos.sql =====
+-- Marca Geskko, email de contacto y biblioteca de estilos guardados por el administrador.
+alter table public.platform_settings add column if not exists contact_email text not null default '';
+alter table public.platform_settings add column if not exists style_presets jsonb not null default '{"custom": [], "names": {}}';
+alter table public.platform_settings alter column brand_name set default 'Geskko';
+update public.platform_settings set brand_name = 'Geskko' where id = 1 and brand_name = 'TuMarca';

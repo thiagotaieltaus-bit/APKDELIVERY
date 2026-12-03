@@ -8,14 +8,29 @@ export type BusinessStatus = 'active' | 'suspended' | 'cancelled';
 /** Estado efectivo, calculado a partir de la fecha "pagado hasta". */
 export type AccessState = 'active' | 'courtesy' | 'grace' | 'suspended' | 'cancelled';
 
-export type FontKey = 'moderna' | 'clasica' | 'redondeada' | 'condensada';
-export type CardStyle = 'grid' | 'list';
+export type FontKey = 'moderna' | 'clasica' | 'redondeada' | 'condensada' | 'geometrica' | 'elegante' | 'editorial' | 'tecnica' | 'manuscrita';
+/** grid: tarjetas · list: lista con foto · magazine: foto grande · compact: grilla densa · menu: carta sin fotos */
+export type CardStyle = 'grid' | 'list' | 'magazine' | 'compact' | 'menu';
+export type Radius = 'none' | 'sm' | 'md' | 'lg';
+export type ImageSize = 's' | 'm' | 'l';
+export type Motion = 'none' | 'subtle' | 'full';
+export type Surface = 'light' | 'cream' | 'dark';
+export type HeroStyle = 'cover' | 'compact' | 'centered';
+export type ButtonShape = 'square' | 'rounded' | 'pill';
 
 export interface Theme {
   primary: string;
   secondary: string;
   font: FontKey;
   cardStyle: CardStyle;
+  radius?: Radius;
+  imageSize?: ImageSize;
+  motion?: Motion;
+  surface?: Surface;
+  hero?: HeroStyle;
+  buttons?: ButtonShape;
+  /** Estilo del que partió (solo informativo). */
+  presetId?: string;
 }
 
 export interface TimeRange {
@@ -190,6 +205,21 @@ export interface Plan {
   features: string[];
 }
 
+export interface StylePreset {
+  id: string;
+  name: string;
+  category: string; // clave de plantilla (gastronomia, indumentaria, servicios, generico)
+  description: string;
+  theme: Theme;
+  custom?: boolean;
+}
+
+/** Estilos guardados por el administrador y nombres cambiados de los estilos de fábrica. */
+export interface StyleLibrary {
+  custom: StylePreset[];
+  names: Record<string, string>;
+}
+
 export interface PlatformSettings {
   brandName: string;
   setupFee: number;
@@ -197,6 +227,8 @@ export interface PlatformSettings {
   periodDays: number;
   adminWhatsapp: string;
   transferAlias: string;
+  contactEmail: string;
+  styles: StyleLibrary;
 }
 
 export type MembershipMethod = 'transfer' | 'mercadopago' | 'cash' | 'other';

@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 DB=pp_test
 dropdb --if-exists "$DB" && createdb "$DB"
 psql -q -v ON_ERROR_STOP=1 -d "$DB" -f supabase/tests/auth_stub.sql
-for f in supabase/migrations/*_schema.sql supabase/migrations/*_functions.sql; do
+for f in $(ls supabase/migrations/*.sql | grep -v _storage); do
   psql -q -v ON_ERROR_STOP=1 -d "$DB" -f "$f"
 done
 psql -X -d "$DB" -f supabase/tests/run.sql

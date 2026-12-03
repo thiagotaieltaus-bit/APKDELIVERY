@@ -24,6 +24,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api';
 import { SuccessCheck } from '../../components/Illustrations';
+import { WhatsAppIcon } from '../../components/WhatsApp';
 import { Button, Field, Modal, useAsync } from '../../components/ui';
 import {
   DAY_NAMES,
@@ -39,8 +40,16 @@ import {
   validateCustomer,
   waLink,
 } from '../../lib/domain';
-import type { Business, Order, OrderInput, PaymentMethodKey, Product, PublicStore } from '../../lib/types';
-import { themeStyle } from './theme';
+import type { Business, Category, Order, OrderInput, PaymentMethodKey, Product, PublicStore } from '../../lib/types';
+
+/** Cambios sin guardar que manda el panel para la vista previa en vivo. */
+export interface PreviewPatch {
+  business?: Partial<Business>;
+  products?: Product[];
+  categories?: Category[];
+}
+export const PREVIEW_MSG = 'geskko-preview';
+import { themeClass, themeStyle } from './theme';
 import './store.css';
 
 interface CartLine {
@@ -84,11 +93,36 @@ function minDelta(p: Product): number {
 
 export default function StorePage() {
   const { slug = '' } = useParams();
-  const { data, loading, error } = useAsync(() => api.getStore(slug), [slug]);
+  const { data: raw, loading, error } = useAsync(() => api.getStore(slug), [slug]);
+  const preview = new URLSearchParams(location.search).has('preview');
+  const [patch, setPatch] = useState<PreviewPatch | null>(null);
+
+  // Vista previa: el panel manda los cambios sin guardar y se ven al instante.
+  useEffect(() => {
+    if (!preview) return;
+    const on = (e: MessageEvent) => {
+      if (e.origin !== location.origin || e.data?.type !== PREVIEW_MSG) return;
+      setPatch(e.data.patch as PreviewPatch);
+    };
+    window.addEventListener('message', on);
+    window.parent?.postMessage({ type: `${PREVIEW_MSG}-ready` }, location.origin);
+    return () => window.removeEventListener('message', on);
+  }, [preview]);
+
+  const data = useMemo<PublicStore | null | undefined>(() => {
+    if (!raw || !patch) return raw;
+    const pb = patch.business ?? {};
+    return {
+      ...raw,
+      business: { ...raw.business, ...pb, theme: { ...raw.business.theme, ...pb.theme }, settings: pb.settings ?? raw.business.settings },
+      products: patch.products ? patch.products.filter((p) => p.active) : raw.products,
+      categories: patch.categories ? patch.categories.filter((c) => c.active) : raw.categories,
+    };
+  }, [raw, patch]);
 
   useEffect(() => {
-    if (data?.business) document.title = data.business.name;
-  }, [data]);
+    if (data?.business && !preview) document.title = data.business.name;
+  }, [data, preview]);
 
   if (loading) return <StoreSkeleton />;
   if (error)
@@ -116,7 +150,7 @@ export default function StorePage() {
     );
   if (data.state === 'suspended' || data.state === 'cancelled')
     return (
-      <div className="store" style={themeStyle(data.business.theme)}>
+      <div className={themeClass(data.business.theme)} style={themeStyle(data.business.theme)}>
         <div className="unavailable card anim-pop">
           {data.business.logoUrl ? <img className="store-logo" style={{ margin: '0 auto 1rem' }} src={data.business.logoUrl} alt="" /> : <div className="store-logo" style={{ margin: '0 auto 1rem' }}>{data.business.name.slice(0, 1)}</div>}
           <h1>{data.business.name}</h1>
@@ -126,7 +160,7 @@ export default function StorePage() {
         </div>
       </div>
     );
-  return <StoreView store={data} />;
+  return <StoreView store={data} preview={preview} />;
 }
 
 function StoreSkeleton() {
@@ -151,9 +185,9 @@ function StoreSkeleton() {
   );
 }
 
-function StoreView({ store }: { store: PublicStore }) {
+function StoreView({ store, preview = false }: { store: PublicStore; preview?: boolean }) {
   const { business: b, categories, products } = store;
-  const cartKey = `pp_cart_${b.slug}`;
+  const cartKey = `pp_cart_${b.slug}${preview ? '_preview' : ''}`;
   const [cart, setCart] = useState<CartLine[]>(() => readJson(cartKey, []));
   const [open, setOpen] = useState<Product | null>(null);
   const [showCart, setShowCart] = useState(false);
@@ -163,6 +197,7 @@ function StoreView({ store }: { store: PublicStore }) {
   const [bump, setBump] = useState(false);
   const [stuck, setStuck] = useState(false);
   const [done, setDone] = useState<{ order: Order; premium: boolean } | null>(() => {
+    if (preview) return null;
     try {
       const v = JSON.parse(sessionStorage.getItem(`pp_last_${b.slug}`) ?? 'null');
       return v && Date.now() - v.at < 30 * 60000 ? v : null;
@@ -232,7 +267,7 @@ function StoreView({ store }: { store: PublicStore }) {
 
   if (done)
     return (
-      <div className="store" style={themeStyle(b.theme)}>
+      <div className={themeClass(b.theme)} style={themeStyle(b.theme)}>
         <Done
           business={b}
           order={done.order}
@@ -257,7 +292,7 @@ function StoreView({ store }: { store: PublicStore }) {
   }
 
   return (
-    <div className="store" style={themeStyle(b.theme)}>
+    <div className={themeClass(b.theme)} style={themeStyle(b.theme)}>
       <div className="hero">{b.coverUrl && <div className="img" style={{ backgroundImage: `url("${b.coverUrl}")` }} />}</div>
       <div className="store-wrap">
         <div className="store-card">
@@ -352,7 +387,33 @@ function StoreView({ store }: { store: PublicStore }) {
               {s.name} <small>{s.items.length}</small>
             </h2>
             {s.items.length === 0 && <div className="empty">No encontramos productos con esa búsqueda.</div>}
-            <div className={b.theme.cardStyle === 'list' ? 'p-list' : 'p-grid'}>
+            {b.theme.cardStyle === 'menu' ? (
+              <div className="p-menu">
+                {s.items.map((p) => {
+                  const inCart = qtyByProduct.get(p.id) ?? 0;
+                  const from = p.options.some((g) => g.choices.some((c) => c.price !== 0));
+                  return (
+                    <button key={p.id} className="m-item" onClick={() => setOpen(p)} disabled={!p.inStock}>
+                      <div className="grow">
+                        <div className="m-line">
+                          <span className="p-name">{p.name}</span>
+                          {inCart > 0 && <span className="badge info">{inCart}</span>}
+                          <span className="dots" />
+                          <span className="p-price">{p.inStock ? `${from ? 'desde ' : ''}${money(p.price + minDelta(p))}` : 'Sin stock'}</span>
+                        </div>
+                        {p.description && <div className="p-desc">{p.description}</div>}
+                      </div>
+                      {p.inStock && (
+                        <span className="p-add" aria-hidden>
+                          <Plus />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+            <div className={{ list: 'p-list', magazine: 'p-mag', compact: 'p-compact', grid: 'p-grid' }[b.theme.cardStyle as string] ?? 'p-grid'}>
               {s.items.map((p, i) => {
                 const inCart = qtyByProduct.get(p.id) ?? 0;
                 const from = p.options.some((g) => g.choices.some((c) => c.price !== 0));
@@ -382,10 +443,11 @@ function StoreView({ store }: { store: PublicStore }) {
                 );
               })}
             </div>
+            )}
           </section>
         ))}
         <p className="muted small" style={{ textAlign: 'center', marginTop: 36, fontFamily: 'var(--font)' }}>
-          Tienda online creada con <Link to="/">nuestra plataforma</Link>
+          Tienda online creada con <Link to="/">Geskko</Link>
         </p>
       </div>
 
@@ -919,7 +981,7 @@ function Done({ business: b, order, premium, onBack }: { business: Business; ord
       </div>
       <div className="stack">
         <a className="btn wa lg block wa-pulse" href={link} target="_blank" rel="noreferrer">
-          <MessageCircle className="i-pop" /> Enviar pedido por WhatsApp
+          <WhatsAppIcon size={20} /> Enviar pedido por WhatsApp
         </a>
         {premium && (
           <a className="btn lg block" href={trackingUrl(b.slug, order.trackingToken)}>

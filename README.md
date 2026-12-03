@@ -1,4 +1,4 @@
-# Plataforma de pedidos para emprendimientos
+# Geskko — tiendas online con pedidos por WhatsApp
 
 Una sola plataforma donde cada comercio tiene su tienda online con su marca, recibe pedidos armados por WhatsApp y paga una cuota mensual que la mantiene activa. El cliente nunca recibe código: recibe un link a su tienda y un usuario para su panel.
 
@@ -56,6 +56,13 @@ Todo comercio usa **el mismo código y el mismo diseño**. Lo que cambia por cli
 - **Para un cliente nuevo**, en `/admin`, entrás a "Nuevo cliente" y elegís una plantilla, **o copiás un cliente existente** (diseño, configuración y catálogo). Queda funcionando en el momento, con su link y su usuario.
 - Una mejora en el código llega a todos los clientes a la vez, y el bloqueo por falta de pago no se puede saltear porque se controla del lado del servidor.
 
+### Estilos y vista previa en vivo
+
+- `src/lib/styles.ts` define 20 estilos de fábrica (5 por rubro). Cada uno combina colores, tipografía, diseño de productos (tarjetas, lista, foto grande, compacta o carta), tamaño de imagen, bordes, botones, fondo (claro, crema u oscuro), portada y animaciones.
+- En **Apariencia** el comercio elige un estilo y lo ajusta; el administrador además puede **guardarlo como estilo** propio. En **Panel de control → Estilos** se renombran o borran.
+- Apariencia, Configuración y Productos muestran la tienda real en un teléfono que se actualiza al instante (la tienda abierta con `?preview=1` recibe los cambios por `postMessage`).
+- Las ayudas turquesa se apagan con el interruptor “Mostrar ayudas” del menú.
+
 ### Membresías
 
 Cada comercio tiene una fecha **"pagado hasta"**:
@@ -106,6 +113,8 @@ En **Settings → Secrets and variables → Actions** del repositorio:
 ```bash
 npm run build:demo && npx vite preview --port 4173 &
 npm run test:e2e   # tienda, pedido, panel, seguimiento, cobro, alta de cliente
+node scripts/e2e-estilos.mjs   # estilos, vista previa en vivo, ajustes, página de venta
+node scripts/landing-shots.cjs # regenera las capturas de la página de venta (public/landing)
 
 # Base de datos (necesita un Postgres 16 local)
 PGHOST=localhost PGUSER=postgres npm run test:db

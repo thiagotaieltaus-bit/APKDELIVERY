@@ -40,7 +40,7 @@ export default function Login() {
             <span className="brand-mark" style={{ background: 'rgb(255 255 255 / .18)' }}>
               <Store size={18} />
             </span>
-            Tiendas con pedidos por WhatsApp
+            Geskko
           </Link>
           <div>
             <h2 style={{ color: '#fff', fontSize: '1.9rem', maxWidth: 380 }}>Todo tu negocio, en un solo panel.</h2>

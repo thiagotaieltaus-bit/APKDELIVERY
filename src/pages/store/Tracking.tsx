@@ -6,7 +6,7 @@ import { ScooterArt } from '../../components/Illustrations';
 import { formatTime, timeAgo, useAsync, useNow } from '../../components/ui';
 import { ORDER_FLOW, PAYMENT_LABEL, money, orderStatusLabel, waLink } from '../../lib/domain';
 import type { OrderStatus } from '../../lib/types';
-import { themeStyle } from './theme';
+import { themeClass, themeStyle } from './theme';
 import './store.css';
 
 const HEADLINE: Record<OrderStatus, string> = {
@@ -52,7 +52,7 @@ export default function TrackingPage() {
   const headline = o.status === 'on_the_way' && o.fulfillment === 'pickup' ? '¡Tu pedido está listo para retirar!' : HEADLINE[o.status];
 
   return (
-    <div className="store" style={themeStyle(data.theme)}>
+    <div className={themeClass(data.theme)} style={themeStyle(data.theme)}>
       <div className="track-head">
         <div className="store-wrap" style={{ maxWidth: 560, padding: 0 }}>
           <div className="small" style={{ opacity: 0.85, fontFamily: 'var(--font)' }}>
@@ -89,7 +89,7 @@ export default function TrackingPage() {
                 {ORDER_FLOW.map((s, i) => {
                   const Ico = icons[i];
                   return (
-                    <div key={s} className={`tp-step ${i <= idx ? 'done' : ''} ${i === idx ? 'current' : ''}`}>
+                    <div key={s} className={`tp-step ${i <= idx ? 'is-done' : ''} ${i === idx ? 'current' : ''}`}>
                       <div className="ic">
                         <Ico />
                       </div>

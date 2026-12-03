@@ -82,7 +82,7 @@ await page.getByRole('dialog').waitFor({ state: 'detached' });
 await shot('06-aviso');
 
 // Seguimiento público
-const token = await page.evaluate((n) => JSON.parse(localStorage.getItem('pp_demo_db_v1')).orders.find((o) => String(o.number) === n && o.customerName === 'Cliente Prueba').trackingToken, orderNum);
+const token = await page.evaluate((n) => JSON.parse(localStorage.getItem('pp_demo_db_v2')).orders.find((o) => String(o.number) === n && o.customerName === 'Cliente Prueba').trackingToken, orderNum);
 await m.goto(`${BASE}/demo/pedido/${token}`);
 ok(await vis(m.locator('.tp-step.current').getByText('Aceptado')), 'la página de seguimiento muestra "Aceptado"');
 await shot('07-seguimiento', m);

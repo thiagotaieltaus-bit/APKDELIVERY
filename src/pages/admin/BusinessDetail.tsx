@@ -23,6 +23,7 @@ import {
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
+import { Help } from '../../components/Help';
 import { Button, EmptyState, Field, Modal, PageSkeleton, PlanBadge, Ring, StateBadge, Thumb, formatDate, formatDateLong, formatDateTime, useAsync, useToast } from '../../components/ui';
 import { accessState, diffDays, extendPaidUntil, money, parseCatalog, todayISO, waLink } from '../../lib/domain';
 import { TEMPLATES, getTemplate } from '../../lib/templates';
@@ -198,7 +199,7 @@ function Membership({ b, setB }: { b: Business; setB: (b: Business) => void }) {
               </div>
             </Ring>
             <div className="grow stack" style={{ gap: 8, minWidth: 220 }}>
-              <div className="eyebrow">Membresía</div>
+              <div className="eyebrow row">Membresía <Help>El anillo muestra los días que le quedan. Al registrar un pago se suman días desde el vencimiento anterior; si la tienda estaba pausada, desde hoy.</Help></div>
               <div className="row muted">
                 <CalendarClock size={17} />
                 {daysLeft >= 0 ? 'Pagado hasta el' : 'Venció el'} <strong style={{ color: 'var(--text)' }}>{formatDateLong(b.paidUntil)}</strong>
@@ -219,6 +220,7 @@ function Membership({ b, setB }: { b: Business; setB: (b: Business) => void }) {
                 <Button onClick={() => setModal('dias')}>
                   <Gift className="i-pop" /> Regalar días
                 </Button>
+                <Help>“Regalar días” extiende el vencimiento sin registrar un cobro: sirve para pilotos o compensaciones. La tienda queda como “Cortesía”.</Help>
                 {b.whatsapp && (
                   <a className="btn wa" target="_blank" rel="noreferrer" href={waLink(b.whatsapp, reminder)}>
                     <MessageCircle className="i-pop" /> Recordar pago
@@ -552,6 +554,7 @@ function AccessTab({ b, setB }: { b: Business; setB: (b: Business) => void }) {
   const toast = useToast();
   const nav = useNavigate();
   const [pw, setPw] = useState('');
+  const [email, setEmail] = useState(b.ownerEmail);
   const [slug, setSlug] = useState(b.slug);
   const st = (useLocation().state as { email?: string; password?: string } | null) ?? {};
   return (
@@ -563,9 +566,24 @@ function AccessTab({ b, setB }: { b: Business; setB: (b: Business) => void }) {
           </div>
           <h3 style={{ margin: 0 }}>Usuario del dueño</h3>
         </div>
-        <div className="small">
-          Email: <strong>{b.ownerEmail || '—'}</strong>
-        </div>
+        <Field label="Email (usuario para entrar)" hint="Si lo cambiás, el dueño entra con el email nuevo y la misma contraseña.">
+          <div className="row nowrap">
+            <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Button
+              disabled={email.trim() === b.ownerEmail || !/^\S+@\S+\.\S+$/.test(email.trim())}
+              onClick={async () => {
+                try {
+                  setB(await api.setOwnerEmail(b.id, email));
+                  toast('Email del dueño actualizado');
+                } catch (e) {
+                  toast((e as Error).message, 'bad');
+                }
+              }}
+            >
+              Guardar
+            </Button>
+          </div>
+        </Field>
         <Field label="Nueva contraseña" hint="Mínimo 8 caracteres.">
           <input className="input" value={pw} onChange={(e) => setPw(e.target.value)} />
         </Field>

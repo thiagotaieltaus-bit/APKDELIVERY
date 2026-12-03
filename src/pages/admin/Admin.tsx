@@ -1,4 +1,5 @@
-import { CreditCard, LayoutDashboard, LayoutTemplate, Plus, Settings, Users } from 'lucide-react';
+import { CreditCard, LayoutDashboard, LayoutTemplate, Palette, Plus, Settings, Users } from 'lucide-react';
+import { HelpToggle } from '../../components/Help';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../api';
 import { BackOffice } from '../../components/Layout';
@@ -10,8 +11,9 @@ import NewBusiness from './NewBusiness';
 import Payments from './Payments';
 import Settings_ from './Settings';
 import Templates from './Templates';
+import Styles from './Styles';
 
-const TITLES: Record<string, string> = { '': 'Inicio', comercios: 'Clientes', nuevo: 'Nuevo cliente', plantillas: 'Plantillas', pagos: 'Cobros', ajustes: 'Planes y ajustes' };
+const TITLES: Record<string, string> = { '': 'Inicio', comercios: 'Clientes', nuevo: 'Nuevo cliente', plantillas: 'Plantillas', pagos: 'Cobros', ajustes: 'Planes y ajustes', estilos: 'Estilos' };
 
 export default function Admin() {
   const { session, loading, signOut } = useAuth();
@@ -34,8 +36,10 @@ export default function Admin() {
         { to: '/admin/comercios', label: 'Clientes', icon: <Users />, end: false, section: 'General' },
         { to: '/admin/pagos', label: 'Cobros', icon: <CreditCard />, section: 'General' },
         { to: '/admin/plantillas', label: 'Plantillas', icon: <LayoutTemplate />, section: 'Configuración' },
+        { to: '/admin/estilos', label: 'Estilos', icon: <Palette />, section: 'Configuración' },
         { to: '/admin/ajustes', label: 'Planes y ajustes', icon: <Settings />, section: 'Configuración' },
       ]}
+      footer={<HelpToggle />}
       user={session.email}
       onSignOut={async () => {
         await signOut();
@@ -54,6 +58,7 @@ export default function Admin() {
         <Route path="comercios/nuevo" element={<NewBusiness />} />
         <Route path="comercios/:id" element={<BusinessDetail />} />
         <Route path="plantillas" element={<Templates />} />
+        <Route path="estilos" element={<Styles />} />
         <Route path="pagos" element={<Payments />} />
         <Route path="ajustes" element={<Settings_ />} />
         <Route path="*" element={<Navigate to="/admin" replace />} />

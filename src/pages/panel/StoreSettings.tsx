@@ -1,7 +1,9 @@
 import { Clock, CreditCard, DoorClosed, DoorOpen, MessageCircle, Plus, Save, Store as StoreIcon, Truck, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { api } from '../../api';
 import { PageHead } from '../../components/Layout';
+import { WithPreview } from '../../components/LivePreview';
+import { Help, HelpNote } from '../../components/Help';
 import { Button, Field, Switch, useToast } from '../../components/ui';
 import { DAY_NAMES, DEFAULT_MESSAGES, PAYMENT_LABEL, isOpenNow, orderStatusLabel, todayISO, uid } from '../../lib/domain';
 import type { BusinessSettings, FieldMode, OrderStatus, PaymentMethodKey } from '../../lib/types';
@@ -44,6 +46,8 @@ export default function StoreSettings() {
 
   const setDay = (d: number, patch: Partial<BusinessSettings['hours'][string]>) => setS((x) => ({ ...x, hours: { ...x.hours, [d]: { ...x.hours[String(d)], ...patch } } }));
 
+  const preview = useMemo(() => ({ business: { ...info, settings: s } }), [info, s]);
+
   return (
     <>
       <PageHead
@@ -61,7 +65,11 @@ export default function StoreSettings() {
           </Button>
         }
       />
-      <div className="stack" style={{ maxWidth: 760 }}>
+      <WithPreview slug={b.slug} patch={preview}>
+      <div className="stack">
+        <HelpNote title="Vista previa en vivo">
+          Todo lo que escribas acá (nombre, frase de portada, horarios, envíos) se ve al instante en el teléfono. Se publica cuando tocás <strong>Guardar cambios</strong>.
+        </HelpNote>
         <section className="card stack anim-in">
           <SectionHead icon={<StoreIcon />} tone="blue" title="Datos del comercio" />
           <div className="grid2">
@@ -72,7 +80,7 @@ export default function StoreSettings() {
               <input className="input" inputMode="tel" value={info.whatsapp} onChange={(e) => setInfo({ ...info, whatsapp: e.target.value })} />
             </Field>
           </div>
-          <Field label="Frase de portada">
+          <Field label="Frase de portada" hint="Aparece debajo del nombre, arriba de todo en tu tienda.">
             <input className="input" value={info.tagline} onChange={(e) => setInfo({ ...info, tagline: e.target.value })} />
           </Field>
           <div className="grid2">
@@ -84,7 +92,7 @@ export default function StoreSettings() {
             </Field>
           </div>
           <div className="grid2">
-            <Field label="Nombre de la sección de productos">
+            <Field label="Nombre de la sección de productos" hint="Ej: Menú, Carta, Catálogo.">
               <input className="input" value={s.labels.catalog} onChange={(e) => setS({ ...s, labels: { ...s.labels, catalog: e.target.value } })} />
             </Field>
             <Field label="Texto del botón de compra">
@@ -94,7 +102,7 @@ export default function StoreSettings() {
         </section>
 
         <section className="card stack anim-in" style={{ '--i': 1 } as React.CSSProperties}>
-          <SectionHead icon={<Clock />} tone="violet" title="Horarios" action={<Switch checked={s.useHours} onChange={(v) => setS({ ...s, useHours: v })} label="Usar horarios" />} />
+          <SectionHead icon={<Clock />} tone="violet" title="Horarios" help="Fuera de horario la tienda se puede mirar, pero no acepta pedidos. Si cerrás después de medianoche, poné por ejemplo 20:00 a 01:00." action={<Switch checked={s.useHours} onChange={(v) => setS({ ...s, useHours: v })} label="Usar horarios" />} />
           {!s.useHours && <p className="muted small">La tienda acepta pedidos a cualquier hora.</p>}
           {s.useHours &&
             [1, 2, 3, 4, 5, 6, 0].map((d) => {
@@ -138,7 +146,7 @@ export default function StoreSettings() {
         </section>
 
         <section className="card stack anim-in" style={{ '--i': 2 } as React.CSSProperties}>
-          <SectionHead icon={<Truck />} tone="orange" title="Entrega" />
+          <SectionHead icon={<Truck />} tone="orange" title="Entrega" help="Si cargás zonas, el cliente elige la suya y se cobra ese envío. Sin zonas se usa el costo fijo." />
           <div className="row" style={{ gap: '1.5rem' }}>
             <Switch checked={s.delivery.enabled} onChange={(v) => setS({ ...s, delivery: { ...s.delivery, enabled: v } })} label="Hago envíos" />
             <Switch checked={s.delivery.pickup} onChange={(v) => setS({ ...s, delivery: { ...s.delivery, pickup: v } })} label="Retiro en el local" />
@@ -180,7 +188,7 @@ export default function StoreSettings() {
         </section>
 
         <section className="card stack anim-in" style={{ '--i': 3 } as React.CSSProperties}>
-          <SectionHead icon={<CreditCard />} tone="green" title="Cobro y datos del pedido" />
+          <SectionHead icon={<CreditCard />} tone="green" title="Cobro y datos del pedido" help="Los medios activos son los que el cliente puede elegir. El alias se le muestra cuando elige transferencia." />
           <div className="row" style={{ gap: '1.25rem' }}>
             {(Object.keys(PAYMENT_LABEL) as PaymentMethodKey[]).map((k) => (
               <Switch key={k} checked={s.paymentMethods[k]} onChange={(v) => setS({ ...s, paymentMethods: { ...s.paymentMethods, [k]: v } })} label={PAYMENT_LABEL[k]} />
@@ -214,7 +222,7 @@ export default function StoreSettings() {
 
         {premium && (
           <section className="card stack anim-in" style={{ '--i': 4 } as React.CSSProperties}>
-            <SectionHead icon={<MessageCircle />} tone="teal" title="Mensajes de aviso por WhatsApp" />
+            <SectionHead icon={<MessageCircle />} tone="teal" title="Mensajes de aviso por WhatsApp" help="Se usan en el tablero de pedidos: al cambiar el estado, se abre WhatsApp con este mensaje listo para enviar." />
             <p className="muted small" style={{ margin: 0 }}>
               Se usan en el panel de pedidos al cambiar de estado. Podés usar {'{nombre}'}, {'{numero}'}, {'{comercio}'}, {'{total}'} y {'{seguimiento}'}.
             </p>
@@ -232,6 +240,7 @@ export default function StoreSettings() {
           </Button>
         </div>
       </div>
+      </WithPreview>
     </>
   );
 }
@@ -248,12 +257,13 @@ function ModeSelect({ label, value, onChange }: { label: string; value: FieldMod
   );
 }
 
-function SectionHead({ icon, tone, title, action }: { icon: ReactNode; tone: string; title: string; action?: ReactNode }) {
+function SectionHead({ icon, tone, title, action, help }: { icon: ReactNode; tone: string; title: string; action?: ReactNode; help?: ReactNode }) {
   return (
     <div className="spread">
       <div className="card-title">
         <div className={`icon-tile sm tone-${tone}`}>{icon}</div>
         <h2 style={{ margin: 0 }}>{title}</h2>
+        {help && <Help>{help}</Help>}
       </div>
       {action}
     </div>

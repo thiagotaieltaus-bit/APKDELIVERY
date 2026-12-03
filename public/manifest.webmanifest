@@ -1,6 +1,6 @@
 {
-  "name": "Tienda online",
-  "short_name": "Tienda",
+  "name": "Geskko",
+  "short_name": "Geskko",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

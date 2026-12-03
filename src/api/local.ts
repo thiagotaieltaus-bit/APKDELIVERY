@@ -52,7 +52,7 @@ interface Db {
   counters: Record<string, number>;
 }
 
-const KEY = 'pp_demo_db_v1';
+const KEY = 'pp_demo_db_v2';
 const SESSION_KEY = 'pp_demo_session';
 const CHANNEL = 'pp_demo_changes';
 
@@ -194,12 +194,14 @@ function seed(): Db {
   const d: Db = {
     version: 1,
     platform: {
-      brandName: 'TuMarca',
+      brandName: 'Geskko',
       setupFee: 30000,
       defaultGraceDays: 5,
       periodDays: 30,
       adminWhatsapp: '5491100000000',
-      transferAlias: 'tumarca.pagos',
+      transferAlias: 'geskko.pagos',
+      contactEmail: 'hola@geskko.com',
+      styles: { custom: [], names: {} },
     },
     plans: [
       {
@@ -705,6 +707,21 @@ export function createLocalApi(): Api {
       d.users.push({ id: uid(), email: email.trim(), password, role: 'owner', businessId });
       b.ownerEmail = email.trim();
       save(d);
+    },
+    async setOwnerEmail(businessId, email) {
+      requireAdmin();
+      const d = db();
+      const b = findBusiness(businessId);
+      const e = email.trim();
+      if (!/^\S+@\S+\.\S+$/.test(e)) throw new Error('Email inválido.');
+      const u = d.users.find((x) => x.businessId === businessId);
+      if (!u) throw new Error('El comercio no tiene usuario.');
+      if (d.users.some((x) => x !== u && x.email.toLowerCase() === e.toLowerCase())) throw new Error('Ya existe un usuario con ese email.');
+      u.email = e;
+      b.ownerEmail = e;
+      event(d, businessId, 'acceso', `Email del dueño cambiado a ${e}`);
+      save(d);
+      return delay(b);
     },
     async setOwnerPassword(businessId, password) {
       requireAdmin();

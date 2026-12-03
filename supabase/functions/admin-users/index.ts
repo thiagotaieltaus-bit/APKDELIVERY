@@ -40,7 +40,8 @@ Deno.serve(async (req) => {
 
     const body = await req.json();
     const { action, businessId, email, password } = body as { action: string; businessId: string; email?: string; password: string };
-    if (!businessId || !password || password.length < 8) return json({ error: 'Datos incompletos (contraseña de 8 caracteres o más).' }, 400);
+    if (!businessId) return json({ error: 'Falta el comercio.' }, 400);
+    if (action !== 'set_email' && (!password || password.length < 8)) return json({ error: 'La contraseña debe tener 8 caracteres o más.' }, 400);
 
     if (action === 'create_owner') {
       if (!email) return json({ error: 'Falta el email.' }, 400);
@@ -51,6 +52,17 @@ Deno.serve(async (req) => {
         await admin.auth.admin.deleteUser(data.user.id);
         return json({ error: pErr.message }, 400);
       }
+      await admin.from('businesses').update({ owner_email: email }).eq('id', businessId);
+      return json({ ok: true });
+    }
+
+    if (action === 'set_email') {
+      if (!email) return json({ error: 'Falta el email.' }, 400);
+      const { data: owner } = await admin.from('profiles').select('user_id').eq('business_id', businessId).eq('role', 'owner').limit(1).single();
+      if (!owner) return json({ error: 'El comercio no tiene usuario.' }, 404);
+      const { error } = await admin.auth.admin.updateUserById(owner.user_id, { email, email_confirm: true });
+      if (error) return json({ error: error.message.includes('already') ? 'Ya existe un usuario con ese email.' : error.message }, 400);
+      await admin.from('profiles').update({ email }).eq('user_id', owner.user_id);
       await admin.from('businesses').update({ owner_email: email }).eq('id', businessId);
       return json({ ok: true });
     }

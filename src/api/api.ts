@@ -80,6 +80,7 @@ export interface Api {
   listEvents(businessId: string): Promise<BusinessEvent[]>;
   setOwnerPassword(businessId: string, password: string): Promise<void>;
   createOwner(businessId: string, email: string, password: string): Promise<void>;
+  setOwnerEmail(businessId: string, email: string): Promise<Business>;
   updatePlan(plan: Plan): Promise<Plan>;
   updatePlatform(s: PlatformSettings): Promise<PlatformSettings>;
 }
