@@ -31,7 +31,10 @@ import {
   PAYMENT_HINT,
   PAYMENT_LABEL,
   hoursSummary,
+  closureToday,
+  formatDayMonth,
   isOpenNow,
+  upcomingClosures,
   money,
   nextOpenLabel,
   orderWhatsAppText,
@@ -210,7 +213,9 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
   const navRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const spyLock = useRef(0);
-  const isOpen = isOpenNow(b.settings);
+  const ready = b.whatsapp.replace(/\D/g, '').length >= 10; // sin WhatsApp no hay a dónde mandar el pedido
+  const isOpen = isOpenNow(b.settings) && ready;
+  const closure = closureToday(b.settings);
   const nextOpen = isOpen ? null : nextOpenLabel(b.settings);
 
   useEffect(() => writeJson(cartKey, cart), [cart, cartKey]);
@@ -344,7 +349,19 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
           <div className="alert warn" style={{ marginTop: 14 }}>
             <Clock />
             <span>
-              <strong>Ahora estamos cerrados.</strong> {nextOpen ? `${nextOpen}. ` : ''}Podés mirar el {b.settings.labels.catalog.toLowerCase()} mientras tanto.
+              {!ready ? (
+                <>
+                  <strong>Esta tienda todavía no recibe pedidos.</strong> Podés mirar el {b.settings.labels.catalog.toLowerCase()} mientras tanto.
+                </>
+              ) : closure ? (
+                <>
+                  <strong>Hoy no atendemos{closure.reason ? `: ${closure.reason}` : ''}.</strong> {nextOpen ? `${nextOpen}. ` : ''}Podés mirar el {b.settings.labels.catalog.toLowerCase()} mientras tanto.
+                </>
+              ) : (
+                <>
+                  <strong>Ahora estamos cerrados.</strong> {nextOpen ? `${nextOpen}. ` : ''}Podés mirar el {b.settings.labels.catalog.toLowerCase()} mientras tanto.
+                </>
+              )}
             </span>
           </div>
         )}
@@ -469,7 +486,7 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
         <ProductSheet
           product={open}
           canAdd={isOpen}
-          closedLabel={nextOpen}
+          closedLabel={ready ? nextOpen : "Todavía no recibe pedidos"}
           onClose={() => setOpen(null)}
           onAdd={(line) => {
             setCart((c) => {
@@ -519,6 +536,19 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
               );
             })}
           </div>
+                  {upcomingClosures(b.settings).length > 0 && (
+            <div className="stack" style={{ gap: 6, marginTop: 14 }}>
+              <strong className="small">Días sin atención</strong>
+              {upcomingClosures(b.settings)
+                .slice(0, 5)
+                .map((c) => (
+                  <div key={c.id} className="spread nowrap small">
+                    <span style={{ textTransform: 'capitalize' }}>{formatDayMonth(c.date)}</span>
+                    <span className="muted truncate">{c.reason}</span>
+                  </div>
+                ))}
+            </div>
+          )}
         </Modal>
       )}
     </div>
@@ -577,7 +607,7 @@ function ProductSheet({ product: p, canAdd, closedLabel, onClose, onAdd }: { pro
       <p className="strong tabular" style={{ fontSize: '1.15rem' }}>
         {money(p.price)}
       </p>
-      {p.options.map((g) => {
+      {p.options.filter((g) => g.choices.some((c) => c.name.trim())).map((g) => {
         const picked = g.choices.filter((c) => choices.includes(c.id)).length;
         const ok = g.required ? picked > 0 : true;
         return (
@@ -593,7 +623,7 @@ function ProductSheet({ product: p, canAdd, closedLabel, onClose, onAdd }: { pro
                 <span className="badge">Opcional</span>
               )}
             </div>
-            {g.choices.map((c) => {
+            {g.choices.filter((c) => c.name.trim()).map((c) => {
               const checked = choices.includes(c.id);
               const disabled = g.type === 'multi' && !checked && g.max > 0 && picked >= g.max;
               return (

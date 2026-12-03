@@ -15,6 +15,8 @@ Orden: primero Supabase (la base), después Cloudflare (la web). Son unos 20 min
 2. Abrí [`supabase/setup.sql`](../supabase/setup.sql), tocá **Raw**, copiá todo y pegalo.
 3. **Run**. Tiene que decir *Success. No rows returned*.
 
+> **Si la base ya estaba cargada**, no vuelvas a correr `setup.sql`: corré solo las migraciones nuevas de [`supabase/migrations`](../supabase/migrations), en orden y una sola vez cada una. Por ejemplo, `20261205000007_feriados.sql` suma los días cerrados (feriados) y el cierre con motivo a la validación del servidor.
+
 ### 3. Crear tu usuario de administrador
 1. **Authentication** → **Users** → **Add user** → **Create new user**.
 2. Tu email y una contraseña. Dejá tildado **Auto Confirm User**.

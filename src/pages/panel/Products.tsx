@@ -3,9 +3,10 @@ import { useMemo, useState } from 'react';
 import { api } from '../../api';
 import { PageHead } from '../../components/Layout';
 import { LivePreview, WithPreview } from '../../components/LivePreview';
+import { useConfirm, useUnsavedChanges } from '../../components/Confirm';
 import { Help, HelpNote } from '../../components/Help';
 import { Button, EmptyState, Field, ImageInput, Modal, PageSkeleton, Switch, Thumb, useAsync, useToast } from '../../components/ui';
-import { money, uid } from '../../lib/domain';
+import { uid } from '../../lib/domain';
 import type { Category, OptionGroup, Product } from '../../lib/types';
 import { usePanel } from './Panel';
 
@@ -68,7 +69,7 @@ export default function Products() {
       />
       <WithPreview slug={b.slug} patch={listPatch}>
       <HelpNote title="Tus productos">
-        Cambiá el precio directo en la lista y apretá Enter. Con los interruptores marcás “sin stock” u ocultás un producto. Tocá el nombre para editar foto, descripción y variantes: mientras lo editás ves cómo queda en el teléfono.
+        Cambiá el precio directo en la lista y apretá Enter. Con los interruptores marcás “sin stock” u ocultás un producto. Tocá cualquier parte de la fila para editar foto, descripción y variantes: mientras lo editás ves cómo queda en el teléfono.
       </HelpNote>
       <div className="input-icon anim-in" style={{ maxWidth: 360, marginBottom: 16 }}>
         <Search />
@@ -90,19 +91,37 @@ export default function Products() {
             </div>
             <div className="table-wrap">
               <table style={{ minWidth: 640 }}>
+                <thead>
+                  <tr>
+                    <th style={{ width: 56 }}>Foto</th>
+                    <th>Producto</th>
+                    <th style={{ width: 140 }}>Precio</th>
+                    <th style={{ width: 140 }}>Stock</th>
+                    <th style={{ width: 130 }}>En la tienda</th>
+                  </tr>
+                </thead>
                 <tbody>
                   {g.items.map((p) => (
-                    <tr key={p.id}>
+                    <tr
+                      key={p.id}
+                      className="clickable"
+                      title="Tocá para editar"
+                      onClick={(e) => {
+                        // Toda la fila abre la edición, salvo el precio y los interruptores.
+                        if ((e.target as HTMLElement).closest('input, label, button, a, .no-row-click')) return;
+                        setEditing(p);
+                      }}
+                    >
                       <td style={{ width: 56 }}>
                         <Thumb src={p.imageUrl} name={p.name} size={52} />
                       </td>
                       <td>
                         <button className="btn ghost" style={{ padding: 0, minHeight: 0, fontWeight: 700 }} onClick={() => setEditing(p)}>
-                          {p.name}
+                          {p.name || 'Sin nombre'}
                         </button>
                         <div className="muted small truncate" style={{ maxWidth: 360 }}>{p.options.length ? p.options.map((o) => o.name).join(' · ') : p.description}</div>
                       </td>
-                      <td style={{ width: 130 }}>
+                      <td style={{ width: 140 }}>
                         <PriceInput value={p.price} onSave={(price) => quick(p, { price })} />
                       </td>
                       <td style={{ width: 140, whiteSpace: 'nowrap' }}>
@@ -163,16 +182,18 @@ export default function Products() {
 function PriceInput({ value, onSave }: { value: number; onSave: (v: number) => void }) {
   const [v, setV] = useState(String(value));
   return (
-    <input
-      className="input tabular"
-      style={{ minWidth: 104 }}
-      inputMode="numeric"
-      value={v}
-      aria-label="Precio"
-      onChange={(e) => setV(e.target.value.replace(/\D/g, ''))}
-      onBlur={() => Number(v) !== value && onSave(Number(v) || 0)}
-      onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-    />
+    <div className="money-input">
+      <span>$</span>
+      <input
+        className="input tabular"
+        inputMode="numeric"
+        value={v}
+        aria-label="Precio"
+        onChange={(e) => setV(e.target.value.replace(/\D/g, ''))}
+        onBlur={() => Number(v) !== value && onSave(Number(v) || 0)}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+      />
+    </div>
   );
 }
 
@@ -211,14 +232,18 @@ function ProductEditor({
     );
   }
 
+  const confirm = useConfirm();
+  const dirty = JSON.stringify(p) !== JSON.stringify(product);
+  useUnsavedChanges(dirty);
+
+  // Se puede guardar a medias: los grupos u opciones sin nombre no se muestran en la tienda
+  // y quedan como pendiente en el Inicio.
   async function save() {
-    if (!p.name.trim()) return toast('Poné un nombre', 'bad');
-    for (const g of p.options) {
-      if (!g.name.trim() || g.choices.length === 0 || g.choices.some((c) => !c.name.trim())) return toast('Cada grupo de opciones necesita nombre y al menos una opción con nombre', 'bad');
-    }
+    if (!p.name.trim()) return toast('Poné al menos el nombre del producto', 'bad');
     setBusy(true);
     try {
-      onSaved(await api.saveProduct({ ...p, name: p.name.trim() }));
+      const options = p.options.map((g) => ({ ...g, name: g.name.trim() || 'Opciones' }));
+      onSaved(await api.saveProduct({ ...p, name: p.name.trim(), options }));
     } catch (e) {
       toast((e as Error).message, 'bad');
     } finally {
@@ -227,15 +252,26 @@ function ProductEditor({
   }
 
   return (
-    <Modal title={isNew ? 'Nuevo producto' : 'Editar producto'} onClose={onClose} xwide>
+    <Modal
+      title={isNew ? 'Nuevo producto' : 'Editar producto'}
+      onClose={onClose}
+      xwide
+      canClose={() =>
+        !dirty ||
+        confirm({ title: 'Tenés cambios sin guardar', text: 'Si cerrás ahora, se pierden los cambios de este producto.', confirmLabel: 'Cerrar sin guardar', cancelLabel: 'Seguir editando', danger: true })
+      }
+    >
       <div className="editor-split">
       <div className="stack">
         <div className="grid2">
           <Field label="Nombre">
             <input className="input" value={p.name} onChange={(e) => set('name', e.target.value)} autoFocus />
           </Field>
-          <Field label="Precio base">
-            <input className="input" inputMode="numeric" value={p.price} onChange={(e) => set('price', Number(e.target.value.replace(/\D/g, '')) || 0)} />
+          <Field label="Precio base ($)">
+            <div className="money-input">
+              <span>$</span>
+              <input className="input tabular" inputMode="numeric" value={p.price} onChange={(e) => set('price', Number(e.target.value.replace(/\D/g, '')) || 0)} />
+            </div>
           </Field>
         </div>
         <Field label="Descripción">
@@ -326,7 +362,7 @@ function ProductEditor({
             <button
               className="btn danger"
               onClick={async () => {
-                if (!confirm(`¿Eliminar "${product.name}"?`)) return;
+                if (!(await confirm({ title: `¿Eliminar “${product.name}”?`, text: 'Se borra de la tienda. Esto no se puede deshacer.', confirmLabel: 'Eliminar', danger: true }))) return;
                 await api.deleteProduct(product.id);
                 onDeleted(product.id);
               }}
@@ -341,7 +377,7 @@ function ProductEditor({
               Cancelar
             </button>
             <button className="btn primary" onClick={save} disabled={busy}>
-              {busy ? 'Guardando…' : `Guardar · ${money(p.price)}`}
+              {busy ? 'Guardando…' : 'Guardar cambios'}
             </button>
           </div>
         </div>
@@ -357,6 +393,7 @@ function ProductEditor({
 function CategoryManager({ categories, businessId, onClose, onChange }: { categories: Category[]; businessId: string; onClose: () => void; onChange: (c: Category[]) => void }) {
   const [name, setName] = useState('');
   const toast = useToast();
+  const confirm = useConfirm();
   const sorted = [...categories].sort((a, b) => a.position - b.position);
 
   async function save(c: Category) {
@@ -399,7 +436,7 @@ function CategoryManager({ categories, businessId, onClose, onChange }: { catego
             <button
               className="btn sm icon danger"
               onClick={async () => {
-                if (!confirm(`¿Eliminar la categoría "${c.name}"? Sus productos quedan sin categoría.`)) return;
+                if (!(await confirm({ title: `¿Eliminar la categoría “${c.name}”?`, text: 'Sus productos no se borran: quedan en “Sin categoría”.', confirmLabel: 'Eliminar', danger: true }))) return;
                 await api.deleteCategory(c.id);
                 onChange(categories.filter((x) => x.id !== c.id));
               }}

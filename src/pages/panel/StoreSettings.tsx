@@ -1,47 +1,42 @@
-import { Clock, CreditCard, DoorClosed, DoorOpen, MessageCircle, Plus, Save, Store as StoreIcon, Truck, X } from 'lucide-react';
+import { CalendarOff, Clock, CreditCard, MessageCircle, Plus, Save, Store as StoreIcon, Trash2, Truck, X } from 'lucide-react';
+import { useUnsavedChanges } from '../../components/Confirm';
+import { CloseTodayButton } from './CloseToday';
 import { useMemo, useState, type ReactNode } from 'react';
 import { api } from '../../api';
 import { PageHead } from '../../components/Layout';
 import { WithPreview } from '../../components/LivePreview';
 import { Help, HelpNote } from '../../components/Help';
 import { Button, Field, Switch, useToast } from '../../components/ui';
-import { DAY_NAMES, DEFAULT_MESSAGES, PAYMENT_LABEL, isOpenNow, orderStatusLabel, todayISO, uid } from '../../lib/domain';
+import { DAY_NAMES, DEFAULT_MESSAGES, PAYMENT_LABEL, formatDayMonth, isOpenNow, orderStatusLabel, todayISO, uid } from '../../lib/domain';
 import type { BusinessSettings, FieldMode, OrderStatus, PaymentMethodKey } from '../../lib/types';
 import { usePanel } from './Panel';
 
 export default function StoreSettings() {
-  const { business: b, setBusiness, premium } = usePanel();
+  const { business: b, setBusiness, premium, refresh } = usePanel();
   const toast = useToast();
   const [info, setInfo] = useState({ name: b.name, tagline: b.tagline, whatsapp: b.whatsapp, address: b.address, instagram: b.instagram });
   const [s, setS] = useState<BusinessSettings>(structuredClone(b.settings));
   const [busy, setBusy] = useState(false);
-  const closedToday = b.settings.closedOn === todayISO();
+  const baseline = JSON.stringify({ info: { name: b.name, tagline: b.tagline, whatsapp: b.whatsapp, address: b.address, instagram: b.instagram }, s: { ...b.settings, closedOn: null, closedReason: '' } });
+  const dirty = JSON.stringify({ info, s: { ...s, closedOn: null, closedReason: '' } }) !== baseline;
+  useUnsavedChanges(dirty);
 
-  async function save(patch?: Partial<BusinessSettings>) {
-    if (s.paymentLink && !/^https:\/\/\S+\.\S+/i.test(s.paymentLink)) return toast('El link de pago tiene que empezar con https://', 'bad');
-    if (info.whatsapp.replace(/\D/g, '').length < 10) return toast('Revisá el WhatsApp: con código de país, ej. 5491123456789', 'bad');
+  // Se puede guardar a medias: lo que falte queda en "Pendientes" del Inicio.
+  async function save() {
+    if (s.paymentLink && !/^https:\/\/\S+\.\S+/i.test(s.paymentLink)) return toast('El link de pago tiene que empezar con https:// (o dejalo vacío)', 'bad');
     setBusy(true);
     try {
-      const upd = await api.updateBusiness(b.id, { ...info, settings: { ...s, ...patch } });
+      const closures = (s.closures ?? []).filter((c) => c.date).sort((x, y) => x.date.localeCompare(y.date));
+      const upd = await api.updateBusiness(b.id, { ...info, settings: { ...s, closures, closedOn: b.settings.closedOn, closedReason: b.settings.closedReason ?? '' } });
       setBusiness(upd);
       setS(structuredClone(upd.settings));
-      toast('Cambios guardados');
+      refresh();
+      const waOk = info.whatsapp.replace(/\D/g, '').length >= 10;
+      toast(waOk ? 'Cambios guardados' : 'Guardado. Falta el WhatsApp completo para recibir pedidos', waOk ? 'ok' : 'bad');
     } catch (e) {
       toast((e as Error).message, 'bad');
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function toggleClosed() {
-    const settings = { ...b.settings, closedOn: closedToday ? null : todayISO() };
-    try {
-      const upd = await api.updateBusiness(b.id, { settings });
-      setBusiness(upd);
-      setS((x) => ({ ...x, closedOn: settings.closedOn }));
-      toast(closedToday ? 'Tienda abierta de nuevo' : 'Tienda cerrada por hoy');
-    } catch (e) {
-      toast((e as Error).message, 'bad');
     }
   }
 
@@ -60,10 +55,13 @@ export default function StoreSettings() {
           </span>
         }
         actions={
-          <Button variant={closedToday ? 'primary' : 'danger'} onClick={toggleClosed}>
-            {closedToday ? <DoorOpen className="i-pop" /> : <DoorClosed className="i-pop" />}
-            {closedToday ? 'Volver a abrir hoy' : 'Cerrar la tienda hoy'}
-          </Button>
+          <CloseTodayButton
+            business={b}
+            onChange={(upd) => {
+              setBusiness(upd);
+              setS((x) => ({ ...x, closedOn: upd.settings.closedOn, closedReason: upd.settings.closedReason }));
+            }}
+          />
         }
       />
       <WithPreview slug={b.slug} patch={preview}>
@@ -144,6 +142,43 @@ export default function StoreSettings() {
               Si cerrás después de medianoche, poné por ejemplo 20:00 a 01:00.
             </p>
           )}
+        </section>
+
+        <section className="card stack anim-in" style={{ '--i': 2 } as React.CSSProperties}>
+          <SectionHead
+            icon={<CalendarOff />}
+            tone="red"
+            title="Feriados y días sin atención"
+            help="Esos días la tienda se puede mirar pero no acepta pedidos, y el cliente ve el motivo que escribas. Para cerrar solo hoy usá el botón “Cerrar la tienda hoy”."
+          />
+          {(s.closures ?? []).length === 0 && <p className="muted small" style={{ margin: 0 }}>No cargaste días cerrados.</p>}
+          {(s.closures ?? []).map((c) => (
+            <div key={c.id} className="closure-row">
+              <input
+                className="input"
+                type="date"
+                value={c.date}
+                min={todayISO()}
+                onChange={(e) => setS({ ...s, closures: (s.closures ?? []).map((x) => (x.id === c.id ? { ...x, date: e.target.value } : x)) })}
+                aria-label="Fecha"
+              />
+              <input
+                className="input"
+                value={c.reason}
+                maxLength={120}
+                placeholder="Motivo que ve el cliente (ej: Feriado de Navidad)"
+                onChange={(e) => setS({ ...s, closures: (s.closures ?? []).map((x) => (x.id === c.id ? { ...x, reason: e.target.value } : x)) })}
+                aria-label="Motivo"
+              />
+              <Button size="sm" variant="ghost" iconOnly aria-label="Quitar día" onClick={() => setS({ ...s, closures: (s.closures ?? []).filter((x) => x.id !== c.id) })}>
+                <Trash2 />
+              </Button>
+              {c.date && <span className="muted xs closure-when">{formatDayMonth(c.date)}</span>}
+            </div>
+          ))}
+          <Button size="sm" variant="soft" style={{ alignSelf: 'flex-start' }} onClick={() => setS({ ...s, closures: [...(s.closures ?? []), { id: uid(), date: '', reason: '' }] })}>
+            <Plus /> Agregar día cerrado
+          </Button>
         </section>
 
         <section className="card stack anim-in" style={{ '--i': 2 } as React.CSSProperties}>
@@ -241,8 +276,8 @@ export default function StoreSettings() {
         )}
 
         <div style={{ position: 'sticky', bottom: 12 }}>
-          <Button variant="primary" size="lg" block loading={busy} onClick={() => save()} style={{ boxShadow: '0 12px 28px -10px rgb(37 99 235 / .6)' }}>
-            {!busy && <Save className="i-pop" />} {busy ? 'Guardando…' : 'Guardar cambios'}
+          <Button variant="primary" size="lg" block loading={busy} disabled={!dirty} onClick={() => save()}>
+            {!busy && <Save />} {busy ? 'Guardando…' : dirty ? 'Guardar cambios' : 'Todo guardado'}
           </Button>
         </div>
       </div>

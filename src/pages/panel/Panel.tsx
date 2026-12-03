@@ -1,4 +1,4 @@
-import { BarChart3, Bell, ClipboardList, CreditCard, ExternalLink, Lock, Package, Palette, QrCode, Settings2, Sparkles } from 'lucide-react';
+import { AlertTriangle, BarChart3, Bell, ClipboardList, CreditCard, ExternalLink, Home as HomeIcon, Lock, Package, Palette, QrCode, Settings2, Sparkles } from 'lucide-react';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -7,7 +7,9 @@ import { HelpToggle } from '../../components/Help';
 import { BackOffice, type NavItem } from '../../components/Layout';
 import { PageSkeleton, StateBadge, useAuth, useAsync } from '../../components/ui';
 import { accessState, diffDays, todayISO } from '../../lib/domain';
-import type { AccessState, Business } from '../../lib/types';
+import type { AccessState, Business, Product } from '../../lib/types';
+import { setupIssues, type SetupIssue } from '../../lib/checklist';
+import Home from './Home';
 import Appearance from './Appearance';
 import Billing from './Billing';
 import Orders from './Orders';
@@ -21,12 +23,18 @@ interface PanelState {
   setBusiness: (b: Business) => void;
   state: AccessState;
   premium: boolean;
+  /** Productos (para los pendientes); se recargan al cambiar de pantalla. */
+  products: Product[] | null;
+  issues: SetupIssue[];
+  /** Vuelve a calcular los pendientes (después de guardar). */
+  refresh: () => void;
 }
 const Ctx = createContext<PanelState | null>(null);
 export const usePanel = () => useContext(Ctx)!;
 
 const TITLES: Record<string, string> = {
-  '': 'Pedidos',
+  '': 'Inicio',
+  pedidos: 'Pedidos',
   productos: 'Productos',
   tienda: 'Configuración',
   apariencia: 'Apariencia',
@@ -43,6 +51,7 @@ export default function Panel() {
   const businessId = session?.role === 'superadmin' ? params.get('b') : session?.businessId;
   const { data, error, setData } = useAsync(() => (businessId ? api.getBusiness(businessId) : Promise.resolve(null)), [businessId]);
   const [newOrders, setNewOrders] = useState(0);
+  const prods = useAsync(() => (businessId ? api.listProducts(businessId) : Promise.resolve(null)), [businessId, loc.pathname]);
 
   useEffect(() => {
     if (!businessId || data?.plan !== 'premium') return;
@@ -70,23 +79,27 @@ export default function Panel() {
   const state = accessState(b);
   const premium = b.plan === 'premium';
   const blocked = state === 'suspended' || state === 'cancelled';
+  const canAppearance = session.role === 'superadmin' || b.settings.permissions?.appearance !== false;
   const items: NavItem[] = blocked
     ? [{ to: '/panel/plan', label: 'Plan y pago', icon: <CreditCard /> }]
     : [
-        { to: '/panel', label: 'Pedidos', icon: <ClipboardList />, end: true, count: premium ? newOrders : 0, section: 'Operación' },
+        { to: '/panel', label: 'Inicio', icon: <HomeIcon />, end: true, section: 'Operación' },
+        { to: '/panel/pedidos', label: 'Pedidos', icon: <ClipboardList />, count: premium ? newOrders : 0, section: 'Operación' },
         { to: '/panel/ventas', label: 'Ventas', icon: <BarChart3 />, section: 'Operación' },
         { to: '/panel/productos', label: 'Productos', icon: <Package />, section: 'Tu tienda' },
         { to: '/panel/tienda', label: 'Configuración', icon: <Settings2 />, section: 'Tu tienda' },
-        { to: '/panel/apariencia', label: 'Apariencia', icon: <Palette />, section: 'Tu tienda' },
+        ...(canAppearance ? [{ to: '/panel/apariencia', label: 'Apariencia', icon: <Palette />, section: 'Tu tienda' }] : []),
         { to: '/panel/compartir', label: 'QR y link', icon: <QrCode />, section: 'Tu tienda' },
         { to: '/panel/plan', label: 'Plan y pago', icon: <CreditCard />, section: 'Cuenta' },
       ];
   const daysLeft = diffDays(b.paidUntil, todayISO());
   const page = loc.pathname.replace(/^\/panel\/?/, '').split('/')[0];
   const planLink = { pathname: '/panel/plan', search: params.toString() };
+  const issues = setupIssues(b, prods.data ?? null);
+  const critical = issues.filter((i) => i.critical);
 
   return (
-    <Ctx.Provider value={{ business: b, setBusiness: setData as (b: Business) => void, state, premium }}>
+    <Ctx.Provider value={{ business: b, setBusiness: setData as (b: Business) => void, state, premium, products: prods.data ?? null, issues, refresh: prods.reload }}>
       <BackOffice
         brand={b.name}
         subtitle={premium ? 'Plan Premium' : 'Plan Básico'}
@@ -139,6 +152,18 @@ export default function Panel() {
             </span>
           </div>
         )}
+        {!blocked && critical.length > 0 && page !== '' && (
+          <div className="alert bad" style={{ marginBottom: 14 }}>
+            <AlertTriangle />
+            <span className="grow">
+              <strong>
+                {critical.length === 1 ? '1 pendiente crítico' : `${critical.length} pendientes críticos`}:
+              </strong>{' '}
+              {critical.map((c) => c.label).join(' · ')}.
+            </span>
+            <Link to={{ pathname: '/panel', search: params.toString() }}>Ver qué falta</Link>
+          </div>
+        )}
         {blocked ? (
           <Routes>
             <Route path="plan" element={<Billing />} />
@@ -146,14 +171,15 @@ export default function Panel() {
           </Routes>
         ) : (
           <Routes>
-            <Route index element={<Orders />} />
+            <Route index element={<Home />} />
+            <Route path="pedidos" element={<Orders />} />
             <Route path="productos" element={<Products />} />
             <Route path="tienda" element={<StoreSettings />} />
-            <Route path="apariencia" element={<Appearance />} />
+            <Route path="apariencia" element={canAppearance ? <Appearance /> : <Navigate to={{ pathname: '/panel', search: params.toString() }} replace />} />
             <Route path="ventas" element={<Stats />} />
             <Route path="compartir" element={<Share />} />
             <Route path="plan" element={<Billing />} />
-            <Route path="*" element={<Navigate to="/panel" replace />} />
+            <Route path="*" element={<Navigate to={{ pathname: '/panel', search: params.toString() }} replace />} />
           </Routes>
         )}
       </BackOffice>

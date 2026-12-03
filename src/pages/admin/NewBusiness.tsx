@@ -1,5 +1,6 @@
 import { Check, Copy, KeyRound, LayoutTemplate, RefreshCw, Rocket, Store as StoreIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useUnsavedChanges } from '../../components/Confirm';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { HelpNote } from '../../components/Help';
@@ -39,12 +40,16 @@ export default function NewBusiness() {
   const tplKey = isDup ? '' : source.slice(4);
   const dupSource = isDup ? businesses.data?.find((s) => s.business.id === source.slice(4))?.business : undefined;
 
+  const done = useRef(false);
+  useUnsavedChanges(() => !done.current && !!(name.trim() || whatsapp.trim() || email.trim()));
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return toast('Falta el nombre', 'bad');
     if (!validSlug(slug)) return toast('El link debe tener entre 3 y 40 letras minúsculas, números o guiones', 'bad');
-    if (!/^\S+@\S+\.\S+$/.test(email)) return toast('Email inválido', 'bad');
-    if (password.length < 8) return toast('La contraseña debe tener 8 caracteres o más', 'bad');
+    // El usuario del dueño es opcional: se puede crear después desde la ficha.
+    if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) return toast('El email no es válido (o dejalo vacío y lo cargás después)', 'bad');
+    if (email.trim() && password.length < 8) return toast('La contraseña debe tener 8 caracteres o más', 'bad');
     setBusy(true);
     try {
       const b = isDup
@@ -62,10 +67,12 @@ export default function NewBusiness() {
             withSampleData: sample,
           });
       toast(`${b.name} creado`);
-      nav(`/admin/comercios/${b.id}`, { state: { created: true, email: email.trim(), password } });
+      done.current = true;
+      nav(`/admin/comercios/${b.id}`, { state: email.trim() ? { created: true, email: email.trim(), password } : { noOwner: true } });
     } catch (err) {
       if (err instanceof OwnerSetupError) {
         toast('La tienda se creó, pero falta el usuario del dueño', 'bad');
+        done.current = true;
         nav(`/admin/comercios/${err.businessId}`, { state: { ownerError: err.message, email: email.trim(), password } });
         return;
       }
@@ -163,7 +170,7 @@ export default function NewBusiness() {
                 </div>
               </div>
               <div className="grid2">
-                <Field label="Días de prueba / cortesía" hint="0 = vence hoy y queda en gracia hasta que pague">
+                <Field label="Días gratis de prueba" hint="Durante esos días la tienda funciona sin pagar (figura como “Período gratis”). 0 = vence hoy.">
                   <input className="input" inputMode="numeric" value={trialDays} onChange={(e) => setTrialDays(Number(e.target.value.replace(/\D/g, '')) || 0)} />
                 </Field>
                 <label className="check" style={{ alignSelf: 'center' }}>
@@ -177,7 +184,7 @@ export default function NewBusiness() {
         </section>
 
         <section className="card stack anim-in">
-          <StepTitle n={3} icon={<KeyRound />} title="Acceso del dueño" sub="Con este usuario entra a su panel para editar productos y ver pedidos." />
+          <StepTitle n={3} icon={<KeyRound />} title="Acceso del dueño (opcional)" sub="Con este usuario entra a su panel. Si todavía no lo tenés, dejalo vacío y lo creás después desde la ficha." />
           <div className="grid2">
             <Field label="Email">
               <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />

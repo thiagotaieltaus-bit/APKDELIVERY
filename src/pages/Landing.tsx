@@ -1,8 +1,9 @@
 import { ArrowRight, BarChart3, BellRing, Check, ChevronDown, Crown, Mail, Minus, Pencil, Smartphone, Truck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { DemoBanner, useAsync } from '../components/ui';
+import { DemoBanner, useAsync, useAuth } from '../components/ui';
 import { WhatsAppChat, WhatsAppIcon } from '../components/WhatsApp';
+import { FridayCompare, PremiumShowcase } from '../components/PremiumShowcase';
 import { money, waLink } from '../lib/domain';
 
 /** Tienda que se muestra como ejemplo: la primera de estas que exista y esté activa. */
@@ -50,6 +51,7 @@ const FAQ: [string, string][] = [
 ];
 
 export default function Landing() {
+  const { session } = useAuth();
   const { data } = useAsync(() => Promise.all([api.getPlatform(), api.listPlans(), findDemo()]), []);
   const platform = data?.[0];
   const plans = data?.[1] ?? [];
@@ -70,8 +72,8 @@ export default function Landing() {
             {brand}
           </Link>
           <div className="row nowrap">
-            <Link className="btn ghost hide-sm" to="/login">
-              Ingresar
+            <Link className="btn ghost hide-sm" to={session ? (session.role === 'superadmin' ? '/admin' : '/panel') : '/login'}>
+              {session ? 'Ir a mi panel' : 'Ingresar'}
             </Link>
             <button className="btn accent nav-plans" onClick={goPlans}>
               <Crown className="i-pop" /> Ver planes
@@ -191,14 +193,16 @@ export default function Landing() {
               <Crown /> Premium
             </span>
             <h2 className="land-h2" style={{ marginTop: 10 }}>
-              Con Premium manejás todo el día de pedidos
+              Premium: dejá de perseguir pedidos en el chat
             </h2>
             <p className="muted" style={{ maxWidth: 640, margin: '0 auto' }}>
-              Todo lo del Básico, más un tablero para ver y mover cada pedido, avisos al cliente en un toque y seguimiento en vivo{premium ? `. ${money(premium.priceMonthly)} al mes` : ''}.
+              Todo lo del Básico, más las herramientas para atender la hora pico sin errores: tablero en vivo, avisos en un toque, seguimiento para tu cliente y ventas del día{premium ? `. ${money(premium.priceMonthly)} al mes` : ''}.
             </p>
           </div>
-          <div className="feature-shots premium">
-            {PREMIUM.map((f, i) => (
+          <PremiumShowcase />
+          <FridayCompare />
+          <div className="feature-shots premium" style={{ marginTop: '1.5rem' }}>
+            {PREMIUM.filter((f) => /tablero|ventas/.test(f.img)).map((f, i) => (
               <Shot key={f.t} {...f} i={i} />
             ))}
           </div>

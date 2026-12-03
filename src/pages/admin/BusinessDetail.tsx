@@ -1,4 +1,7 @@
 import {
+  AlertTriangle,
+  Info,
+  ShieldCheck,
   Ban,
   CalendarClock,
   CalendarPlus,
@@ -23,7 +26,10 @@ import {
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
+import { useConfirm } from '../../components/Confirm';
+import { setupIssues } from '../../lib/checklist';
 import { Help } from '../../components/Help';
+import { Switch } from '../../components/ui';
 import { Button, EmptyState, Field, Modal, PageSkeleton, PlanBadge, Ring, StateBadge, Thumb, formatDate, formatDateLong, formatDateTime, useAsync, useToast } from '../../components/ui';
 import { accessState, diffDays, extendPaidUntil, money, parseCatalog, todayISO, waLink } from '../../lib/domain';
 import { TEMPLATES, getTemplate } from '../../lib/templates';
@@ -37,7 +43,7 @@ type Tab = 'membresia' | 'catalogo' | 'acceso';
 export default function BusinessDetail() {
   const { id = '' } = useParams();
   const loc = useLocation();
-  const created = (loc.state as { created?: boolean; email?: string; password?: string; ownerError?: string } | null) ?? null;
+  const created = (loc.state as { created?: boolean; email?: string; password?: string; ownerError?: string; noOwner?: boolean } | null) ?? null;
   const biz = useAsync(() => api.getBusiness(id), [id]);
   const [tab, setTab] = useState<Tab>(created?.ownerError ? 'acceso' : 'membresia');
   if (biz.error) return <div className="alert bad">{biz.error}</div>;
@@ -75,6 +81,14 @@ export default function BusinessDetail() {
         </div>
       </div>
 
+      {created?.noOwner && (
+        <div className="alert" style={{ marginBottom: '1.2rem' }}>
+          <KeyRound />
+          <span>
+            <strong>Cliente creado sin usuario del dueño.</strong> Cuando lo tengas, crealo en <strong>Acceso y datos → Crear usuario de acceso</strong>.
+          </span>
+        </div>
+      )}
       {created?.ownerError && (
         <div className="alert bad" style={{ marginBottom: '1.2rem' }}>
           <KeyRound />
@@ -162,6 +176,7 @@ function CreatedBanner({ b, email, password }: { b: Business; email: string; pas
 
 function Membership({ b, setB }: { b: Business; setB: (b: Business) => void }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const meta = useAsync(() => Promise.all([api.listPlans(), api.getPlatform()]), []);
   const history = useAsync(() => Promise.all([api.listPayments(b.id), api.listEvents(b.id)]), [b.id, b.paidUntil, b.status, b.plan, b.courtesy]);
   const [modal, setModal] = useState<'pago' | 'dias' | null>(null);
@@ -211,7 +226,7 @@ function Membership({ b, setB }: { b: Business; setB: (b: Business) => void }) {
                 <span className="chip">
                   Gracia <b>{b.graceDays} días</b>
                 </span>
-                {state === 'courtesy' && <span className="badge violet">Días regalados</span>}
+                {state === 'courtesy' && <span className="badge violet">Período gratis (no pagó todavía)</span>}
               </div>
               <div className="row" style={{ marginTop: 4 }}>
                 <Button variant="accent" onClick={() => setModal('pago')}>
@@ -220,7 +235,7 @@ function Membership({ b, setB }: { b: Business; setB: (b: Business) => void }) {
                 <Button onClick={() => setModal('dias')}>
                   <Gift className="i-pop" /> Regalar días
                 </Button>
-                <Help>“Regalar días” extiende el vencimiento sin registrar un cobro: sirve para pilotos o compensaciones. La tienda queda como “Cortesía”.</Help>
+                <Help>“Regalar días” extiende el vencimiento sin registrar un cobro: sirve para pilotos o compensaciones. Mientras dure, la tienda figura como “Período gratis”.</Help>
                 {b.whatsapp && (
                   <a className="btn wa" target="_blank" rel="noreferrer" href={waLink(b.whatsapp, reminder)}>
                     <MessageCircle className="i-pop" /> Recordar pago
@@ -266,12 +281,12 @@ function Membership({ b, setB }: { b: Business; setB: (b: Business) => void }) {
               </Button>
             )}
             {b.status === 'active' && (
-              <Button onClick={() => confirm('¿Pausar la tienda ahora, aunque esté al día?') && run(() => api.setStatus(b.id, 'suspended'), 'Tienda pausada')}>
+              <Button onClick={async () => (await confirm({ title: '¿Pausar la tienda ahora?', text: 'Deja de recibir pedidos aunque esté al día. No se borra nada.', confirmLabel: 'Pausar tienda', danger: true })) && run(() => api.setStatus(b.id, 'suspended'), 'Tienda pausada')}>
                 <PauseCircle /> Pausar tienda
               </Button>
             )}
             {b.status !== 'cancelled' && (
-              <Button variant="danger" onClick={() => confirm(`¿Dar de baja a ${b.name}? La tienda deja de verse; los datos se conservan.`) && run(() => api.setStatus(b.id, 'cancelled'), 'Cliente dado de baja')}>
+              <Button variant="danger" onClick={async () => (await confirm({ title: `¿Dar de baja a ${b.name}?`, text: 'La tienda deja de verse. Los datos se conservan y se puede reactivar.', confirmLabel: 'Dar de baja', danger: true })) && run(() => api.setStatus(b.id, 'cancelled'), 'Cliente dado de baja')}>
                 <Ban /> Dar de baja
               </Button>
             )}
@@ -292,7 +307,9 @@ function Membership({ b, setB }: { b: Business; setB: (b: Business) => void }) {
         </div>
       </div>
 
-      <div className="card" style={{ alignSelf: 'start' }}>
+      <div className="stack-lg" style={{ alignSelf: 'start' }}>
+      <IssuesCard b={b} />
+      <div className="card">
         <div className="card-head">
           <div className="card-title">
             <div className="icon-tile sm tone-violet">
@@ -328,6 +345,8 @@ function Membership({ b, setB }: { b: Business; setB: (b: Business) => void }) {
               ))}
           </div>
         )}
+      </div>
+
       </div>
 
       {modal === 'pago' && <PaymentModal b={b} defaultAmount={price} defaultDays={period} onClose={() => setModal(null)} onDone={(x) => (setB(x), setModal(null))} />}
@@ -456,7 +475,7 @@ function DaysModal({ b, onClose, onDone }: { b: Business; onClose: () => void; o
         </Field>
         {days > 0 && (
           <div className="alert" style={{ animation: 'none' }}>
-            <CalendarPlus /> Nuevo vencimiento: <strong>{formatDateLong(extendPaidUntil(b, days).to)}</strong> · queda como “Cortesía”.
+            <CalendarPlus /> Nuevo vencimiento: <strong>{formatDateLong(extendPaidUntil(b, days).to)}</strong> · figura como “Período gratis”.
           </div>
         )}
       </div>
@@ -466,6 +485,7 @@ function DaysModal({ b, onClose, onDone }: { b: Business; onClose: () => void; o
 
 function CatalogTab({ b }: { b: Business }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [text, setText] = useState('');
   const [replace, setReplace] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -529,7 +549,7 @@ function CatalogTab({ b }: { b: Business }) {
             disabled={!rows.length}
             loading={busy}
             onClick={async () => {
-              if (replace && !confirm('Se va a borrar el catálogo actual. ¿Seguir?')) return;
+              if (replace && !(await confirm({ title: '¿Reemplazar el catálogo?', text: 'Se borran todos los productos y categorías actuales antes de importar.', confirmLabel: 'Reemplazar', danger: true }))) return;
               setBusy(true);
               try {
                 const n = await api.importCatalog(b.id, rows, replace);
@@ -552,13 +572,38 @@ function CatalogTab({ b }: { b: Business }) {
 
 function AccessTab({ b, setB }: { b: Business; setB: (b: Business) => void }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const nav = useNavigate();
   const [pw, setPw] = useState('');
   const [email, setEmail] = useState(b.ownerEmail);
   const [slug, setSlug] = useState(b.slug);
   const st = (useLocation().state as { email?: string; password?: string } | null) ?? {};
+  const canAppearance = b.settings.permissions?.appearance !== false;
   return (
     <div className="grid2" style={{ maxWidth: 980, alignItems: 'start' }}>
+      <div className="card stack">
+        <div className="card-title">
+          <div className="icon-tile sm tone-violet">
+            <ShieldCheck />
+          </div>
+          <h3 style={{ margin: 0 }}>Qué puede cambiar el comercio</h3>
+        </div>
+        <p className="muted small" style={{ margin: 0 }}>
+          Precios, fotos, stock, horarios y feriados los maneja siempre el comercio. La apariencia la podés reservar para vos.
+        </p>
+        <Switch
+          checked={canAppearance}
+          onChange={async (v) => {
+            try {
+              setB(await api.updateBusiness(b.id, { settings: { ...b.settings, permissions: { ...b.settings.permissions, appearance: v } } }));
+              toast(v ? 'El comercio puede cambiar la apariencia' : 'Solo vos podés cambiar la apariencia');
+            } catch (e) {
+              toast((e as Error).message, 'bad');
+            }
+          }}
+          label="Puede cambiar la apariencia (colores, estilo, logo)"
+        />
+      </div>
       <div className="card stack">
         <div className="card-title">
           <div className="icon-tile sm tone-blue">
@@ -618,7 +663,7 @@ function AccessTab({ b, setB }: { b: Business; setB: (b: Business) => void }) {
           disabled={slug === b.slug}
           style={{ alignSelf: 'flex-start' }}
           onClick={async () => {
-            if (!confirm('Cambiar el link rompe los QR y links que ya compartió. ¿Seguir?')) return;
+            if (!(await confirm({ title: '¿Cambiar el link de la tienda?', text: 'Los QR y links que ya compartió dejan de funcionar.', confirmLabel: 'Cambiar link', danger: true }))) return;
             try {
               setB(await api.adminUpdateBusiness(b.id, { slug }));
               toast('Link actualizado');
@@ -719,6 +764,36 @@ function CreateOwnerCard({ b, setB, defaultEmail, defaultPassword }: { b: Busine
       >
         Crear usuario
       </Button>
+    </div>
+  );
+}
+
+function IssuesCard({ b }: { b: Business }) {
+  const prods = useAsync(() => api.listProducts(b.id), [b.id]);
+  const issues = setupIssues(b, prods.data ?? null);
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h3 className="row" style={{ margin: 0 }}>
+          {issues.some((i) => i.critical) ? <AlertTriangle size={18} color="var(--red)" /> : <CheckCircle2 size={18} color="var(--green)" />}
+          {issues.length ? `Pendientes de la tienda (${issues.length})` : 'Tienda completa'}
+        </h3>
+      </div>
+      {issues.length === 0 ? (
+        <div className="muted small">No falta nada importante.</div>
+      ) : (
+        <div className="issue-list">
+          {issues.map((i) => (
+            <Link key={i.id} to={`${i.to}?b=${b.id}`} className={`issue ${i.critical ? 'critical' : ''}`}>
+              {i.critical ? <AlertTriangle size={16} /> : <Info size={16} />}
+              <span className="grow" style={{ minWidth: 0 }}>
+                <strong>{i.label}</strong>
+              </span>
+              <span className="badge">{i.critical ? 'Crítico' : 'Sugerido'}</span>
+            </Link>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

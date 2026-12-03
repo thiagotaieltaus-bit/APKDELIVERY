@@ -32,6 +32,8 @@ const HIDE = '.demo-banner, .help-note, .help, .wp-fab, .toasts { display: none 
   // Panel del comercio (demo Premium)
   await go(p, '/login');
   await p.getByRole('button', { name: /comercio/ }).click();
+  await p.waitForURL(/\/panel/);
+  await go(p, '/panel/pedidos');
   await p.getByRole('heading', { name: 'Pedidos' }).waitFor();
   await p.addStyleTag({ content: HIDE });
   await p.waitForTimeout(1500);

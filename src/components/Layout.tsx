@@ -1,6 +1,6 @@
-import { ChevronRight, LogOut, Menu } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Globe, LogOut, Menu } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Avatar, DemoBanner } from './ui';
 
 export interface NavItem {
@@ -38,6 +38,13 @@ export function BackOffice({
 }) {
   const [open, setOpen] = useState(false);
   const loc = useLocation();
+  const navigate = useNavigate();
+  // Volver: a la pantalla anterior si la hay dentro de la app; si no, al inicio de esta sección.
+  const goBack = () => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) navigate(-1);
+    else navigate({ pathname: nav[0]?.to ?? '/', search: loc.search });
+  };
   useEffect(() => {
     setOpen(false);
     window.scrollTo({ top: 0 });
@@ -70,6 +77,9 @@ export function BackOffice({
           </nav>
           <div className="bo-user">
             {footer}
+            <Link className="btn ghost sm block" to="/" style={{ justifyContent: 'flex-start' }}>
+              <Globe /> Página principal
+            </Link>
             <div className="user-chip">
               <Avatar name={user} />
               <div className="grow">
@@ -86,6 +96,9 @@ export function BackOffice({
             <button className="btn ghost icon sm menu-btn" onClick={() => setOpen(true)} aria-label="Abrir menú">
               <Menu />
             </button>
+            <button className="btn ghost icon sm" onClick={goBack} aria-label="Volver" title="Volver">
+              <ArrowLeft />
+            </button>
             <div className="crumbs grow">
               {crumbs.map((c, i) => (
                 <span key={i} className="row nowrap" style={{ gap: '0.4rem', minWidth: 0 }}>
@@ -95,6 +108,9 @@ export function BackOffice({
               ))}
             </div>
             {topActions}
+            <Link className="btn ghost sm hide-sm" to="/" title="Ir a la página principal de Geskko">
+              <Globe /> Página principal
+            </Link>
           </header>
           <main className="bo-main" key={loc.pathname}>
             {children}

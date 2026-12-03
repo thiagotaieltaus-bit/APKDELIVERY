@@ -47,9 +47,9 @@ export default function Dashboard() {
           <div className="muted small strong">
             {dateLabel}
           </div>
-          <h1 style={{ fontSize: '2rem', margin: '0.2rem 0' }}>
+          <h1 style={{ margin: '0.2rem 0' }}>
             {greeting()}
-            {name ? `, ${name[0].toUpperCase()}${name.slice(1)}` : ''} 👋
+            {name ? `, ${name[0].toUpperCase()}${name.slice(1)}` : ''}
           </h1>
           <div className="muted">Arriba, lo que te toca hoy. Abajo, cómo viene el negocio.</div>
         </div>
@@ -299,7 +299,7 @@ function StateBreakdown({ list }: { list: BusinessSummary[] }) {
   const total = Math.max(1, list.length);
   const rows = [
     { label: 'Al día', n: list.filter((s) => s.state === 'active').length, color: 'var(--green)', icon: <CheckCircle2 size={16} /> },
-    { label: 'Cortesía', n: list.filter((s) => s.state === 'courtesy').length, color: 'var(--violet)', icon: <Crown size={16} /> },
+    { label: 'Período gratis', n: list.filter((s) => s.state === 'courtesy').length, color: 'var(--violet)', icon: <Crown size={16} /> },
     { label: 'En gracia', n: list.filter((s) => s.state === 'grace').length, color: 'var(--orange)', icon: <CalendarClock size={16} /> },
     { label: 'Pausadas', n: list.filter((s) => s.state === 'suspended').length, color: 'var(--red)', icon: <PauseCircle size={16} /> },
   ];

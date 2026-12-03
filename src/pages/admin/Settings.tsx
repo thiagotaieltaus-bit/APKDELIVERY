@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../api';
 import { Help, HelpNote } from '../../components/Help';
 import { Switch } from '../../components/ui';
+import { useUnsavedChanges } from '../../components/Confirm';
 import { PageHead } from '../../components/Layout';
 import { Button, Field, PageSkeleton, useAsync, useToast } from '../../components/ui';
 import { money } from '../../lib/domain';
@@ -14,12 +15,16 @@ export default function Settings() {
   const [p, setP] = useState<PlatformSettings | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState('');
   useEffect(() => {
     if (data) {
       setP(data[0]);
       setPlans(data[1]);
+      setSaved(JSON.stringify([data[0], data[1]]));
     }
   }, [data]);
+  const dirty = !!p && saved !== '' && JSON.stringify([p, plans]) !== saved;
+  useUnsavedChanges(dirty);
   if (!p) return <PageSkeleton />;
   const num = (v: string) => Number(v.replace(/\D/g, '')) || 0;
   const setPlan = (i: number, patch: Partial<Plan>) => setPlans(plans.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -29,8 +34,11 @@ export default function Settings() {
     setBusy(true);
     try {
       const saved = await api.updatePlatform({ ...p, adminWhatsapp: p.adminWhatsapp.replace(/\D/g, '') });
+      const savedPlans: Plan[] = [];
+      for (const plan of plans) savedPlans.push(await api.updatePlan({ ...plan, features: plan.features.map((f) => f.trim()).filter(Boolean) }));
       setP(saved);
-      for (const plan of plans) await api.updatePlan({ ...plan, features: plan.features.map((f) => f.trim()).filter(Boolean) });
+      setPlans(savedPlans);
+      setSaved(JSON.stringify([saved, savedPlans]));
       toast('Ajustes guardados');
     } catch (e) {
       toast((e as Error).message, 'bad');
@@ -46,7 +54,7 @@ export default function Settings() {
         sub="Tu marca, cómo te pagan y qué ofrece cada plan."
         actions={
           <Button variant="primary" loading={busy} onClick={saveAll}>
-            {!busy && <Save className="i-pop" />} Guardar todo
+            {!busy && <Save />} {dirty ? 'Guardar cambios' : 'Todo guardado'}
           </Button>
         }
       />

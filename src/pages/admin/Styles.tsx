@@ -1,6 +1,7 @@
 import { Check, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../../api';
+import { useConfirm } from '../../components/Confirm';
 import { HelpNote } from '../../components/Help';
 import { PageHead } from '../../components/Layout';
 import { StyleThumb } from '../../components/LivePreview';
@@ -14,6 +15,7 @@ const LAYOUT: Record<string, string> = { grid: 'Tarjetas', list: 'Lista', magazi
 /** Biblioteca de estilos: renombrar los de fábrica y administrar los guardados. */
 export default function Styles() {
   const toast = useToast();
+  const confirm = useConfirm();
   const platform = useAsync(() => api.getPlatform(), []);
   const [cat, setCat] = useState('todos');
   if (!platform.data) return <PageSkeleton rows={3} />;
@@ -55,7 +57,7 @@ export default function Styles() {
               delete names[s.id];
               persist({ ...p, styles: { ...p.styles, names } }, 'Nombre original restaurado');
             }}
-            onDelete={() => confirm(`¿Borrar el estilo “${s.name}”? Las tiendas que lo usan no cambian.`) && persist({ ...p, styles: { ...p.styles, custom: p.styles.custom.filter((c) => c.id !== s.id) } }, 'Estilo borrado')}
+            onDelete={async () => (await confirm({ title: `¿Borrar el estilo “${s.name}”?`, text: 'Las tiendas que lo usan no cambian.', confirmLabel: 'Borrar', danger: true })) && persist({ ...p, styles: { ...p.styles, custom: p.styles.custom.filter((c) => c.id !== s.id) } }, 'Estilo borrado')}
           />
         ))}
       </div>

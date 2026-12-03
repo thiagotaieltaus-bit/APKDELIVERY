@@ -255,4 +255,12 @@ do $$ begin
 end $$;
 reset role;
 
+-- Feriados cargados
+do $$
+declare s jsonb := '{"useHours":false,"closedOn":null,"closures":[{"id":"x","date":"2026-12-25","reason":"Navidad"}]}';
+begin
+  assert not public.is_open_now(s, '2026-12-25 12:00 America/Argentina/Buenos_Aires'), 'feriado cargado = cerrado';
+  assert public.is_open_now(s, '2026-12-26 12:00 America/Argentina/Buenos_Aires'), 'el día siguiente abre';
+end $$;
+
 \echo 'TODAS LAS PRUEBAS PASARON'

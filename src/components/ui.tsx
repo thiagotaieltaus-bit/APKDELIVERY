@@ -44,26 +44,74 @@ interface AuthState {
 const AuthCtx = createContext<AuthState>({ session: null, loading: true, signIn: async () => ({}) as Session, signOut: async () => {} });
 export const useAuth = () => useContext(AuthCtx);
 
+/** La sesión dura 24 horas desde que se ingresa. */
+const SESSION_HOURS = 24;
+const LOGIN_AT = 'geskko_login_at';
+function loginAt(): number | null {
+  try {
+    const v = Number(localStorage.getItem(LOGIN_AT));
+    return v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+function markLogin() {
+  try {
+    localStorage.setItem(LOGIN_AT, String(Date.now()));
+  } catch {
+    /* sin almacenamiento */
+  }
+}
+function sessionExpired(): boolean {
+  const at = loginAt();
+  return at !== null && Date.now() - at > SESSION_HOURS * 3600 * 1000;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     api
       .getSession()
-      .then(setSession)
+      .then(async (s) => {
+        if (s && sessionExpired()) {
+          await api.signOut().catch(() => {});
+          setSession(null);
+          return;
+        }
+        if (s && loginAt() === null) markLogin();
+        setSession(s);
+      })
       .catch(() => setSession(null))
       .finally(() => setLoading(false));
   }, []);
+  // Revisa cada minuto si pasaron las 24 horas.
+  useEffect(() => {
+    if (!session) return;
+    const t = setInterval(() => {
+      if (sessionExpired()) {
+        api.signOut().catch(() => {});
+        setSession(null);
+      }
+    }, 60000);
+    return () => clearInterval(t);
+  }, [session]);
   const value: AuthState = {
     session,
     loading,
     async signIn(email, password) {
       const s = await api.signIn(email, password);
+      markLogin();
       setSession(s);
       return s;
     },
     async signOut() {
       await api.signOut();
+      try {
+        localStorage.removeItem(LOGIN_AT);
+      } catch {
+        /* noop */
+      }
       setSession(null);
     },
   };
@@ -155,13 +203,44 @@ export function PageSkeleton({ rows = 4 }: { rows?: number }) {
 }
 
 let openModals = 0;
-export function Modal({ title, onClose, children, footer, wide, xwide, icon }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; icon?: ReactNode }) {
+export function Modal({
+  title,
+  onClose,
+  children,
+  footer,
+  wide,
+  xwide,
+  icon,
+  canClose,
+}: {
+  title: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+  wide?: boolean;
+  xwide?: boolean;
+  icon?: ReactNode;
+  /** Si devuelve false, no se cierra (ej. cambios sin guardar). */
+  canClose?: () => boolean | Promise<boolean>;
+}) {
   const [closing, setClosing] = useState(false);
   const closeRef = useRef(onClose);
   useEffect(() => {
     closeRef.current = onClose;
   });
-  const close = useCallback(() => {
+  const canCloseRef = useRef(canClose);
+  useEffect(() => {
+    canCloseRef.current = canClose;
+  });
+  const asking = useRef(false);
+  const close = useCallback(async () => {
+    if (asking.current) return;
+    if (canCloseRef.current) {
+      asking.current = true;
+      const ok = await canCloseRef.current();
+      asking.current = false;
+      if (!ok) return;
+    }
     setClosing(true);
     setTimeout(() => closeRef.current(), 170);
   }, []);

@@ -55,7 +55,7 @@ Cada pago ya le indica a Mercado Pago dónde avisar. Para sumar la firma de segu
 
 ## 6. Activar y probar
 
-1. En tu panel → **Planes y ajustes**, activá **Cobrar cuotas con Mercado Pago** y tocá **Guardar todo**.
+1. En tu panel → **Planes y ajustes**, activá **Cobrar cuotas con Mercado Pago** y tocá **Guardar cambios**.
 2. Entrá al panel de un comercio de prueba → **Plan y pago** → **Pagar con Mercado Pago**.
 3. Con credenciales de prueba, pagá con una tarjeta de prueba de Mercado Pago (están en la documentación de Mercado Pago, sección *Tarjetas de prueba*) usando un **usuario comprador de prueba**.
 4. Al volver, el panel muestra “¡Pago acreditado!” y el vencimiento se extiende solo.

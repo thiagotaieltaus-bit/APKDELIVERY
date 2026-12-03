@@ -10,7 +10,6 @@ const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-page.on('dialog', (d) => d.accept());
 const shot = async (name, p = page) => SHOTS && (await p.waitForTimeout(900), await p.screenshot({ path: `${SHOTS}/${name}.png` }));
 const vis = (loc) => loc.first().waitFor({ timeout: 6000 }).then(() => true, () => false);
 const ok = (cond, msg) => {
@@ -25,7 +24,7 @@ ok(await vis(page.getByText('Conectado con tu WhatsApp')), 'la página de venta 
 ok(await vis(page.getByRole('link', { name: /Ver tienda de ejemplo/ })), 'botón grande "Ver tienda de ejemplo"');
 ok(await vis(page.getByText('Los pedidos te llegan a tu WhatsApp')), 'sección explicativa de WhatsApp');
 const imgs = await page.locator('.shot img').evaluateAll((a) => a.map((i) => i.complete && i.naturalWidth > 0 || i.loading === 'lazy'));
-ok(imgs.length === 7, `hay ${imgs.length} imágenes de qué lográs con cada plan`);
+ok(imgs.length === 5, `hay ${imgs.length} imágenes de qué lográs con cada plan`);
 await page.getByRole('button', { name: 'Ver planes', exact: true }).click();
 await page.waitForTimeout(800);
 ok(await vis(page.getByRole('heading', { name: 'Elegí tu plan' })), 'el botón "Ver planes" lleva a los planes');

@@ -43,6 +43,12 @@ export interface DayHours {
   ranges: TimeRange[];
 }
 
+export interface Closure {
+  id: string;
+  date: string; // YYYY-MM-DD
+  reason: string;
+}
+
 export interface DeliveryZone {
   id: string;
   name: string;
@@ -65,6 +71,12 @@ export interface BusinessSettings {
   hours: Record<string, DayHours>;
   /** Fecha (YYYY-MM-DD) en la que el comercio cerró la tienda "por hoy". */
   closedOn: string | null;
+  /** Motivo de "cerrar hoy" (se le muestra al cliente). */
+  closedReason?: string;
+  /** Feriados y días sin atención, con el motivo que ve el cliente. */
+  closures?: Closure[];
+  /** Qué puede cambiar el comercio desde su panel (lo decide el administrador). */
+  permissions?: { appearance?: boolean };
   /** Si es false, la tienda acepta pedidos fuera de horario (para rubros sin horario). */
   useHours: boolean;
   delivery: {

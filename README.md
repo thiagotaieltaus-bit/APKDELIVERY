@@ -115,6 +115,7 @@ npm run build:demo && npx vite preview --port 4173 &
 npm run test:e2e   # tienda, pedido, panel, seguimiento, cobro, alta de cliente
 node scripts/e2e-estilos.mjs   # estilos, vista previa en vivo, ajustes, página de venta
 node scripts/e2e-cobros.mjs    # Mercado Pago simulado, pagos informados, link de pago
+node scripts/e2e-panel.mjs     # inicio del comercio, feriados, guardado parcial, avisos sin guardar, sesión 24 h
 deno run --allow-env --allow-read --allow-net supabase/functions/tests/webhook_test.ts
 node scripts/landing-shots.cjs # regenera las capturas de la página de venta (public/landing)
 

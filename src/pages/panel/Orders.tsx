@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api';
+import { useConfirm } from '../../components/Confirm';
 import { Help } from '../../components/Help';
 import { PageHead } from '../../components/Layout';
 import { Button, Modal, PageSkeleton, Segmented, Switch, formatTime, timeAgo, useAsync, useNow, useToast } from '../../components/ui';
@@ -402,6 +403,7 @@ function OrderCard({
 }
 
 function OrderDetail({ order: o, business: b, onClose, onMove, onPaid }: { order: Order; business: Business; onClose: () => void; onMove: (o: Order, s: OrderStatus) => void; onPaid: (o: Order) => void }) {
+  const confirm = useConfirm();
   function printTicket() {
     const w = window.open('', '_blank', 'width=380,height=640');
     if (!w) return;
@@ -434,7 +436,7 @@ ${o.deliveryFee ? `<p>Envío: ${money(o.deliveryFee)}</p>` : ''}<p><b>TOTAL: ${m
             </Button>
           </div>
           {o.status !== 'cancelled' && o.status !== 'delivered' && (
-            <Button size="sm" variant="danger" onClick={() => confirm(`¿Cancelar el pedido #${o.number}?`) && onMove(o, 'cancelled')}>
+            <Button size="sm" variant="danger" onClick={async () => (await confirm({ title: `¿Cancelar el pedido #${o.number}?`, text: 'Lo podés restaurar después desde “Cancelados”.', confirmLabel: 'Cancelar pedido', cancelLabel: 'Volver', danger: true })) && onMove(o, 'cancelled')}>
               <Ban /> Cancelar pedido
             </Button>
           )}

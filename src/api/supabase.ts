@@ -350,7 +350,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
         }),
       ) as Row;
       try {
-        await callAdminUsers({ action: 'create_owner', businessId: row.id, email: input.ownerEmail, password: input.ownerPassword });
+        if (input.ownerEmail.trim()) await callAdminUsers({ action: 'create_owner', businessId: row.id, email: input.ownerEmail, password: input.ownerPassword });
       } catch (e) {
         throw new OwnerSetupError((e as Error).message, row.id);
       }
@@ -359,7 +359,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
     async duplicateBusiness(sourceId, name, slug, ownerEmail, ownerPassword) {
       const row = check(await sb.rpc('admin_duplicate_business', { p_source: sourceId, p_name: name, p_slug: slug, p_owner_email: ownerEmail })) as Row;
       try {
-        await callAdminUsers({ action: 'create_owner', businessId: row.id, email: ownerEmail, password: ownerPassword });
+        if (ownerEmail.trim()) await callAdminUsers({ action: 'create_owner', businessId: row.id, email: ownerEmail, password: ownerPassword });
       } catch (e) {
         throw new OwnerSetupError((e as Error).message, row.id);
       }

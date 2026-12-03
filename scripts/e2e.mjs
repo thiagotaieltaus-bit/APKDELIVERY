@@ -55,6 +55,10 @@ ok(await vis(m.getByText('temporalmente no disponible')), 'tienda vencida muestr
 // 3. Panel del comercio: el pedido aparece en tiempo real
 await page.goto(`${BASE}/login`);
 await page.getByRole('button', { name: 'Entrar como comercio (Tienda Demo)' }).click();
+await page.getByRole('heading', { name: /Hola, Tienda Demo/ }).waitFor();
+ok(await vis(page.getByText('Abierta ahora')), 'el inicio del comercio muestra si la tienda está abierta');
+await shot('04b-inicio-comercio');
+await page.locator('.bo-nav').getByRole('link', { name: /Pedidos/ }).click();
 await page.getByRole('heading', { name: 'Pedidos' }).waitFor();
 ok(await vis(page.getByText(`#${orderNum}`)), `el pedido #${orderNum} aparece en el panel`);
 await shot('05-panel-pedidos');
@@ -153,6 +157,8 @@ await page.goto(`${BASE}/login`);
 await page.getByLabel('Email').fill('ropa@demo.com');
 await page.getByLabel('Contraseña').fill('demo1234');
 await page.getByRole('button', { name: /^Ingresar/ }).click();
+await page.waitForURL(/\/panel/);
+await page.locator('.bo-nav').getByRole('link', { name: /Pedidos/ }).click();
 ok(await vis(page.getByText('es parte de Premium')), 'un comercio Básico ve la invitación a Premium en vez del tablero');
 await page.getByRole('link', { name: /Plan y pago/ }).click();
 ok(await vis(page.getByText('Cómo pagar')), 'la página de membresía del comercio carga');

@@ -1,5 +1,6 @@
 import { BookmarkPlus, Check, ImageIcon, LayoutGrid, LayoutList, List, Newspaper, Palette, RotateCcw, Save, Sparkles, Grid3x3, SlidersHorizontal } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useUnsavedChanges } from '../../components/Confirm';
 import { api } from '../../api';
 import { Help, HelpNote } from '../../components/Help';
 import { PageHead } from '../../components/Layout';
@@ -50,12 +51,7 @@ export default function Appearance() {
   const patch = useMemo(() => ({ business: { theme, logoUrl: logo, coverUrl: cover } }), [theme, logo, cover]);
 
   // Aviso si se va con cambios sin guardar.
-  useEffect(() => {
-    if (!dirty) return;
-    const h = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', h);
-    return () => window.removeEventListener('beforeunload', h);
-  }, [dirty]);
+  useUnsavedChanges(dirty);
 
   async function save() {
     setBusy(true);

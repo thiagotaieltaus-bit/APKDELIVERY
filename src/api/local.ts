@@ -405,8 +405,9 @@ export function getDemoIntent(intentId: string): { intent: DemoIntent; business:
 function createBusinessRecord(d: Db, input: { template: string; name: string; slug: string; plan: Business['plan']; whatsapp: string; theme?: Partial<Business['theme']>; trialDays: number; ownerEmail: string; ownerPassword: string }): Business {
   if (!validSlug(input.slug)) throw new Error('El link solo puede tener letras minúsculas, números y guiones (3 a 40).');
   if (d.businesses.some((b) => b.slug === input.slug)) throw new Error('Ese link ya está en uso.');
-  if (d.users.some((u) => u.email.toLowerCase() === input.ownerEmail.toLowerCase())) throw new Error('Ya existe un usuario con ese email.');
-  if (input.ownerPassword.length < 8) throw new Error('La contraseña debe tener al menos 8 caracteres.');
+  const withOwner = !!input.ownerEmail.trim();
+  if (withOwner && d.users.some((u) => u.email.toLowerCase() === input.ownerEmail.toLowerCase())) throw new Error('Ya existe un usuario con ese email.');
+  if (withOwner && input.ownerPassword.length < 8) throw new Error('La contraseña debe tener al menos 8 caracteres.');
   const b = makeBusiness({
     template: input.template,
     name: input.name,
@@ -420,7 +421,7 @@ function createBusinessRecord(d: Db, input: { template: string; name: string; sl
     graceDays: d.platform.defaultGraceDays,
   });
   d.businesses.push(b);
-  d.users.push({ id: uid(), email: input.ownerEmail, password: input.ownerPassword, role: 'owner', businessId: b.id });
+  if (withOwner) d.users.push({ id: uid(), email: input.ownerEmail, password: input.ownerPassword, role: 'owner', businessId: b.id });
   return b;
 }
 
@@ -702,7 +703,7 @@ export function createLocalApi(): Api {
       const d = db();
       const b = createBusinessRecord(d, input);
       if (input.withSampleData) addCatalog(d, b);
-      event(d, b.id, 'alta', `Alta con plantilla ${getTemplate(input.template).name}${input.trialDays ? ` y ${input.trialDays} días de cortesía` : ''}`);
+      event(d, b.id, 'alta', `Alta con plantilla ${getTemplate(input.template).name}${input.trialDays ? ` y ${input.trialDays} días gratis` : ''}`);
       save(d);
       return delay(b);
     },

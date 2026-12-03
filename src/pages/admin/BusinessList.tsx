@@ -13,7 +13,7 @@ const FILTERS: { key: Filter; label: string; test: (s: BusinessSummary) => boole
   { key: 'todos', label: 'Todos', test: (s) => s.state !== 'cancelled' },
   { key: 'pronto', label: 'Vencen pronto', test: (s) => (s.state === 'active' || s.state === 'courtesy') && s.daysLeft <= 7 },
   { key: 'active', label: 'Al día', test: (s) => s.state === 'active' },
-  { key: 'courtesy', label: 'Cortesía', test: (s) => s.state === 'courtesy' },
+  { key: 'courtesy', label: 'Período gratis', test: (s) => s.state === 'courtesy' },
   { key: 'grace', label: 'En gracia', test: (s) => s.state === 'grace' },
   { key: 'suspended', label: 'Pausados', test: (s) => s.state === 'suspended' },
   { key: 'cancelled', label: 'Bajas', test: (s) => s.state === 'cancelled' },

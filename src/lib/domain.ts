@@ -61,7 +61,7 @@ export function extendPaidUntil(b: Pick<Business, 'paidUntil' | 'graceDays'>, da
 
 export const STATE_LABEL: Record<AccessState, string> = {
   active: 'Activo',
-  courtesy: 'Cortesía',
+  courtesy: 'Período gratis',
   grace: 'En gracia',
   suspended: 'Suspendido',
   cancelled: 'Baja',
@@ -121,8 +121,25 @@ const toMin = (hhmm: string) => {
   return h * 60 + (m || 0);
 };
 
+/** Si hoy no se atiende ("cerrar hoy" o un feriado cargado), devuelve el motivo ('' si no tiene). */
+export function closureOn(settings: BusinessSettings, date: string): { reason: string } | null {
+  if (settings.closedOn === date) return { reason: settings.closedReason ?? '' };
+  const c = (settings.closures ?? []).find((x) => x.date === date);
+  return c ? { reason: c.reason } : null;
+}
+
+export function closureToday(settings: BusinessSettings, now: Date = new Date()): { reason: string } | null {
+  return closureOn(settings, todayISO(now));
+}
+
+/** Próximos días cerrados (desde hoy), ordenados. */
+export function upcomingClosures(settings: BusinessSettings, now: Date = new Date()) {
+  const today = todayISO(now);
+  return (settings.closures ?? []).filter((c) => c.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+}
+
 export function isOpenNow(settings: BusinessSettings, now: Date = new Date()): boolean {
-  if (settings.closedOn === todayISO(now)) return false;
+  if (closureToday(settings, now)) return false;
   if (!settings.useHours) return true;
   const { weekday, minutes } = nowParts(now);
   const today = settings.hours[String(weekday)];
@@ -176,7 +193,7 @@ export function priceOrder(products: Product[], settings: BusinessSettings, inpu
     const chosen: OrderItem['choices'] = [];
     for (const g of p.options) {
       const picked = g.choices.filter((c) => it.choices.includes(c.id));
-      if (g.required && picked.length === 0) throw new OrderError(`Elegí ${g.name.toLowerCase()} para "${p.name}".`);
+      if (g.required && g.choices.length > 0 && picked.length === 0) throw new OrderError(`Elegí ${g.name.toLowerCase()} para "${p.name}".`);
       if (g.type === 'single' && picked.length > 1) throw new OrderError(`Solo una opción de ${g.name} en "${p.name}".`);
       if (g.type === 'multi' && g.max > 0 && picked.length > g.max) throw new OrderError(`Máximo ${g.max} en ${g.name}.`);
       for (const c of picked) chosen.push({ group: g.name, name: c.name, price: c.price });
@@ -350,17 +367,27 @@ function splitCsv(line: string, sep: string): string[] {
 
 /** "Abre hoy a las 19:30", "Abre mañana a las 11:00", "Abre el lunes a las 9:00" o null. */
 export function nextOpenLabel(settings: BusinessSettings, now: Date = new Date()): string | null {
-  if (!settings.useHours) return settings.closedOn === todayISO(now) ? 'Vuelve a abrir mañana' : null;
+  const today = todayISO(now);
+  if (!settings.useHours) {
+    for (let d = 1; d < 15; d++) if (!closureOn(settings, addDays(today, d))) return d === 1 ? 'Vuelve a abrir mañana' : `Vuelve a abrir el ${formatDayMonth(addDays(today, d))}`;
+    return null;
+  }
   const { weekday, minutes } = nowParts(now);
-  const closedToday = settings.closedOn === todayISO(now);
-  for (let d = 0; d < 8; d++) {
-    if (d === 0 && closedToday) continue;
+  for (let d = 0; d < 15; d++) {
+    if (closureOn(settings, addDays(today, d))) continue;
     const day = settings.hours[String((weekday + d) % 7)];
     if (!day?.open) continue;
     const starts = day.ranges.map((r) => r.from).filter((f) => d > 0 || toMin(f) > minutes).sort();
     if (!starts.length) continue;
-    const when = d === 0 ? 'hoy' : d === 1 ? 'mañana' : `el ${DAY_NAMES[(weekday + d) % 7].toLowerCase()}`;
+    const when = d === 0 ? 'hoy' : d === 1 ? 'mañana' : d < 7 ? `el ${DAY_NAMES[(weekday + d) % 7].toLowerCase()}` : `el ${formatDayMonth(addDays(today, d))}`;
     return `Abre ${when} a las ${starts[0]}`;
   }
   return null;
+}
+
+/** "lunes 25/12" */
+export function formatDayMonth(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return `${DAY_NAMES[wd].toLowerCase()} ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`;
 }
