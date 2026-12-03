@@ -9,6 +9,7 @@ import type {
   Category,
   MembershipPayment,
   Order,
+  PaymentReport,
   Plan,
   PlatformSettings,
   Product,
@@ -107,6 +108,21 @@ const toPayment = (r: Row): MembershipPayment => ({
   createdAt: r.created_at,
 });
 
+const toReport = (r: Row): PaymentReport => ({
+  id: r.id,
+  businessId: r.business_id,
+  amount: r.amount,
+  months: r.months,
+  app: r.app ?? '',
+  reference: r.reference ?? '',
+  receiptPath: r.receipt_path ?? '',
+  note: r.note ?? '',
+  status: r.status,
+  reviewNote: r.review_note ?? '',
+  createdAt: r.created_at,
+  reviewedAt: r.reviewed_at,
+});
+
 const toPlan = (r: Row): Plan => ({ code: r.code, name: r.name, priceMonthly: r.price_monthly, description: r.description, features: r.features ?? [] });
 const toPlatform = (r: Row): PlatformSettings => ({
   brandName: r.brand_name,
@@ -117,6 +133,7 @@ const toPlatform = (r: Row): PlatformSettings => ({
   transferAlias: r.transfer_alias,
   contactEmail: r.contact_email ?? '',
   styles: { custom: r.style_presets?.custom ?? [], names: r.style_presets?.names ?? {} },
+  mpEnabled: !!r.mp_enabled,
 });
 
 function check<T>(res: { data: T | null; error: { message: string } | null }): T {
@@ -148,10 +165,14 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
   }
 
   async function callAdminUsers(body: Record<string, unknown>) {
-    const { data, error } = await sb.functions.invoke('admin-users', { body });
+    return callFn('admin-users', body);
+  }
+
+  async function callFn(name: string, body: Record<string, unknown>) {
+    const { data, error } = await sb.functions.invoke(name, { body });
     if (error) {
       const res = (error as any).context as Response | undefined;
-      if (!res || res.status === 404) throw new Error('Falta publicar la función "admin-users" en Supabase (Edge Functions). Ver docs/PUESTA-EN-PRODUCCION.md, paso A.5.');
+      if (!res || res.status === 404) throw new Error(`Falta publicar la función "${name}" en Supabase (Edge Functions). Ver docs/PUESTA-EN-PRODUCCION.md.`);
       let msg = error.message;
       try {
         msg = (await res.json()).error ?? msg;
@@ -258,6 +279,39 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
         sb.removeChannel(ch);
       };
     },
+    async createCheckout(businessId, months) {
+      const data = (await callFn('mp-checkout', { businessId, months, returnUrl: location.origin })) as { url: string };
+      if (!data?.url) throw new Error('Mercado Pago no devolvió el link de pago.');
+      return { url: data.url };
+    },
+    async reportPayment(businessId, r) {
+      let path = '';
+      if (r.receipt) {
+        const ext = r.receipt.type === 'application/pdf' ? 'pdf' : r.receipt.type === 'image/png' ? 'png' : r.receipt.type === 'image/webp' ? 'webp' : 'jpg';
+        path = `${businessId}/${crypto.randomUUID()}.${ext}`;
+        check(await sb.storage.from('comprobantes').upload(path, r.receipt, { contentType: r.receipt.type || 'image/jpeg' }));
+      }
+      const row = check(
+        await sb.rpc('report_payment', { p_business: businessId, p_amount: Math.round(r.amount), p_months: r.months, p_app: r.app, p_reference: r.reference, p_receipt_path: path, p_note: r.note }),
+      ) as Row;
+      return toReport(row);
+    },
+    async listPaymentReports(businessId) {
+      let q = sb.from('payment_reports').select('*').order('created_at', { ascending: false }).limit(300);
+      if (businessId) q = q.eq('business_id', businessId);
+      const res = await q;
+      // Si todavía no se corrió la migración de cobros, no rompe la pantalla.
+      if (res.error && /payment_reports/.test(res.error.message)) return [];
+      return check(res).map(toReport);
+    },
+    async receiptUrl(path) {
+      const { data, error } = await sb.storage.from('comprobantes').createSignedUrl(path, 600);
+      if (error || !data) throw new Error(error?.message ?? 'No se pudo abrir el comprobante.');
+      return data.signedUrl;
+    },
+    async reviewPaymentReport(id, approve, note) {
+      return toReport(check(await sb.rpc('admin_review_report', { p_id: id, p_approve: approve, p_note: note })) as Row);
+    },
     async listMyPayments(businessId) {
       return check(await sb.from('membership_payments').select('*').eq('business_id', businessId).order('created_at', { ascending: false })).map(toPayment);
     },
@@ -356,7 +410,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
         check(
           await sb
             .from('platform_settings')
-            .update({ brand_name: s.brandName, setup_fee: s.setupFee, default_grace_days: s.defaultGraceDays, period_days: s.periodDays, admin_whatsapp: s.adminWhatsapp, transfer_alias: s.transferAlias, contact_email: s.contactEmail, style_presets: s.styles })
+            .update({ brand_name: s.brandName, setup_fee: s.setupFee, default_grace_days: s.defaultGraceDays, period_days: s.periodDays, admin_whatsapp: s.adminWhatsapp, transfer_alias: s.transferAlias, contact_email: s.contactEmail, style_presets: s.styles, mp_enabled: s.mpEnabled })
             .eq('id', 1)
             .select('*')
             .single(),

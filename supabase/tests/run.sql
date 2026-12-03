@@ -191,4 +191,68 @@ begin
   assert not public.is_open_now(s || '{"closedOn":"2026-11-29"}', '2026-11-29 21:00 America/Argentina/Buenos_Aires'), 'cerrado hoy';
 end $$;
 
+
+-- ---- Fase 5: pagos informados desde cualquier app ----
+reset role;
+update public.businesses set paid_until = public.today_ar() + 3, courtesy = false where id = :'biz_b';
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select id as rep1 from public.report_payment(:'biz_b', 26000, 2, 'Ualá', 'OP-555', '', 'pagué 2 meses') \gset
+\set ON_ERROR_STOP off
+\echo '-- se esperan 3 errores (informar para otro comercio, monto inválido, revisar sin ser admin):'
+select public.report_payment(:'biz_a', 100, 1, 'MODO', '', '', '');
+select public.report_payment(:'biz_b', 0, 1, 'MODO', '', '', '');
+select public.admin_review_report(:'rep1', true, '');
+\set ON_ERROR_STOP on
+do $$ begin
+  assert (select count(*) from public.payment_reports where status = 'pending') = 1, 'el dueño ve su pago informado';
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select status as rep_status from public.admin_review_report(:'rep1', true, 'ok') \gset
+reset role;
+do $$ begin
+  assert (select paid_until from public.businesses where slug = 'comercio-b') = public.today_ar() + 3 + 60, 'aprobar acredita 2 meses desde el vencimiento';
+  assert (select count(*) from public.membership_payments where external_id like 'report:%') = 1;
+end $$;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+\set ON_ERROR_STOP off
+\echo '-- se espera 1 error (revisar dos veces):'
+select public.admin_review_report(:'rep1', true, '');
+\set ON_ERROR_STOP on
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select id as rep2 from public.report_payment(:'biz_b', 13000, 1, 'Brubank', '', '', '') \gset
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select status as rep2_status from public.admin_review_report(:'rep2', false, 'no llegó') \gset
+reset role;
+do $$ begin
+  assert (select status from public.payment_reports where reference = '' and app = 'Brubank') = 'rejected', 'rechazar no acredita';
+  assert (select paid_until from public.businesses where slug = 'comercio-b') = public.today_ar() + 63;
+end $$;
+
+-- ---- Fase 5: Mercado Pago ----
+insert into public.payment_intents (business_id, plan, months, amount, days) values (:'biz_b', 'basic', 1, 13000, 30) returning id as intent \gset
+select public.mp_apply_payment(:'intent', 'PAY-1', 12000, 'ARS', 'approved') as r_low \gset
+select public.mp_apply_payment(:'intent', 'PAY-1', 13000, 'USD', 'approved') as r_cur \gset
+select public.mp_apply_payment(:'intent', 'PAY-2', 13000, 'ARS', 'pending') as r_pend \gset
+select public.mp_apply_payment(:'intent', 'PAY-3', 13000, 'ARS', 'approved') as r_ok \gset
+select public.mp_apply_payment(:'intent', 'PAY-3', 13000, 'ARS', 'approved') as r_dup \gset
+select public.mp_apply_payment(gen_random_uuid(), 'PAY-4', 13000, 'ARS', 'approved') as r_none \gset
+\echo 'MP:' :r_low :r_cur :r_pend :r_ok :r_dup :r_none
+do $$ begin
+  assert (select paid_until from public.businesses where slug = 'comercio-b') = public.today_ar() + 93, 'MP aprobado acredita una sola vez';
+  assert (select count(*) from public.membership_payments where external_id = 'mp:PAY-3') = 1;
+  assert (select status from public.payment_intents limit 1) = 'approved';
+end $$;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+\set ON_ERROR_STOP off
+\echo '-- se espera 1 error (un dueño no puede acreditar MP a mano):'
+select public.mp_apply_payment(:'intent', 'PAY-9', 99999, 'ARS', 'approved');
+\set ON_ERROR_STOP on
+do $$ begin
+  assert (select count(*) from public.payment_intents) = 0, 'A no ve intentos de B';
+end $$;
+reset role;
+
 \echo 'TODAS LAS PRUEBAS PASARON'

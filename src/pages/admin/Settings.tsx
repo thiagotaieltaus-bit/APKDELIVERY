@@ -2,6 +2,7 @@ import { Check, Crown, Mail, MessageCircle, Save, Store, Wallet } from 'lucide-r
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../api';
 import { Help, HelpNote } from '../../components/Help';
+import { Switch } from '../../components/ui';
 import { PageHead } from '../../components/Layout';
 import { Button, Field, PageSkeleton, useAsync, useToast } from '../../components/ui';
 import { money } from '../../lib/domain';
@@ -79,6 +80,19 @@ export default function Settings() {
               <Field label="Tu alias para cobrar cuotas">
                 <input className="input" value={p.transferAlias} onChange={(e) => setP({ ...p, transferAlias: e.target.value })} />
               </Field>
+              <div className="field" style={{ gridColumn: '1 / -1' }}>
+                <Switch
+                  checked={p.mpEnabled}
+                  onChange={(v) => setP({ ...p, mpEnabled: v })}
+                  label={
+                    <span className="row nowrap" style={{ gap: 6 }}>
+                      <strong>Cobrar cuotas con Mercado Pago</strong>
+                      <Help>Muestra el botón “Pagar con Mercado Pago” a tus clientes (tarjetas de cualquier banco, dinero en cuenta o efectivo). Antes cargá tu credencial en Supabase: ver docs/MERCADO-PAGO.md.</Help>
+                    </span>
+                  }
+                />
+                <small className="muted">La transferencia con “Informar pago” está siempre disponible, para quien paga desde Ualá, MODO, Naranja X, su banco u otra app.</small>
+              </div>
               <Field label="Costo de instalación" hint="Se muestra debajo de los planes.">
                 <input className="input" inputMode="numeric" value={p.setupFee} onChange={(e) => setP({ ...p, setupFee: num(e.target.value) })} />
               </Field>

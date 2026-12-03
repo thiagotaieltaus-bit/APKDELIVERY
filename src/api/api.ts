@@ -15,6 +15,7 @@ import type {
   Order,
   OrderInput,
   OrderStatus,
+  PaymentReport,
   Plan,
   PlatformSettings,
   Product,
@@ -66,6 +67,11 @@ export interface Api {
   updateOrder(id: string, patch: { status?: OrderStatus; paid?: boolean }): Promise<Order>;
   subscribeOrders(businessId: string, onChange: () => void): () => void;
   listMyPayments(businessId: string): Promise<MembershipPayment[]>;
+  /** Link de pago de Mercado Pago para la cuota (meses por adelantado). */
+  createCheckout(businessId: string, months: number): Promise<{ url: string }>;
+  reportPayment(businessId: string, r: { amount: number; months: number; app: string; reference: string; note: string; receipt?: Blob | null }): Promise<PaymentReport>;
+  listPaymentReports(businessId?: string): Promise<PaymentReport[]>;
+  receiptUrl(path: string): Promise<string>;
 
   // Superadmin
   listBusinesses(): Promise<BusinessSummary[]>;
@@ -83,4 +89,5 @@ export interface Api {
   setOwnerEmail(businessId: string, email: string): Promise<Business>;
   updatePlan(plan: Plan): Promise<Plan>;
   updatePlatform(s: PlatformSettings): Promise<PlatformSettings>;
+  reviewPaymentReport(id: string, approve: boolean, note: string): Promise<PaymentReport>;
 }

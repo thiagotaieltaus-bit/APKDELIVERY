@@ -18,6 +18,7 @@ export default function StoreSettings() {
   const closedToday = b.settings.closedOn === todayISO();
 
   async function save(patch?: Partial<BusinessSettings>) {
+    if (s.paymentLink && !/^https:\/\/\S+\.\S+/i.test(s.paymentLink)) return toast('El link de pago tiene que empezar con https://', 'bad');
     if (info.whatsapp.replace(/\D/g, '').length < 10) return toast('Revisá el WhatsApp: con código de país, ej. 5491123456789', 'bad');
     setBusy(true);
     try {
@@ -195,8 +196,13 @@ export default function StoreSettings() {
             ))}
           </div>
           {s.paymentMethods.transfer && (
-            <Field label="Alias o CBU para transferencias" hint="Se le muestra al cliente cuando elige transferencia.">
+            <Field label="Alias o CBU para transferencias" hint="Se le muestra al cliente cuando elige transferencia. Le sirve desde cualquier app: Mercado Pago, Ualá, MODO, Naranja X o su banco.">
               <input className="input" value={s.transferAlias} onChange={(e) => setS({ ...s, transferAlias: e.target.value })} />
+            </Field>
+          )}
+          {s.paymentMethods.mercadopago && (
+            <Field label="Link de pago (opcional)" hint="Un link para cobrar con tarjeta o dinero en cuenta (en la app de Mercado Pago: Cobrar → Link de pago; también sirve uno de MODO, Ualá u otra). Si lo dejás vacío, le mandás el link por WhatsApp.">
+              <input className="input" type="url" placeholder="https://link.mercadopago.com.ar/tunegocio" value={s.paymentLink ?? ''} onChange={(e) => setS({ ...s, paymentLink: e.target.value.trim() })} />
             </Field>
           )}
           <div className="grid2">

@@ -89,8 +89,16 @@ export function orderStatusLabel(s: OrderStatus, fulfillment: 'delivery' | 'pick
 export const PAYMENT_LABEL: Record<PaymentMethodKey, string> = {
   cash: 'Efectivo',
   transfer: 'Transferencia',
-  mercadopago: 'Mercado Pago',
+  mercadopago: 'Mercado Pago / link',
   card: 'Tarjeta (al recibir)',
+};
+
+/** Aclaración que ve el cliente debajo de cada medio de pago. */
+export const PAYMENT_HINT: Record<PaymentMethodKey, string> = {
+  cash: 'Pagás al recibir o al retirar',
+  transfer: 'Desde cualquier app o banco',
+  mercadopago: 'Tarjeta, dinero en cuenta o QR',
+  card: 'Débito o crédito con posnet',
 };
 
 export const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -250,6 +258,7 @@ export function orderWhatsAppText(business: Business, order: Order, premium: boo
   if (order.timeSlot) lines.push(`Horario: ${order.timeSlot}`);
   lines.push(`Pago: ${PAYMENT_LABEL[order.paymentMethod]}`);
   if (order.notes) lines.push(`Notas: ${order.notes}`);
+  if (order.paymentMethod === 'mercadopago' && /^https:\/\//i.test(business.settings.paymentLink ?? '')) lines.push(`Link de pago: ${business.settings.paymentLink}`);
   if (premium) {
     lines.push('');
     lines.push(`Seguimiento: ${trackingUrl(business.slug, order.trackingToken)}`);
@@ -284,7 +293,7 @@ export function slugify(s: string): string {
     .slice(0, 40);
 }
 
-export const RESERVED_SLUGS = ['admin', 'panel', 'login', 'api', 'demo-admin', 'assets', 'p', 'precios', 'terminos', 'privacidad', 'registro'];
+export const RESERVED_SLUGS = ['admin', 'panel', 'login', 'api', 'demo-admin', 'demo-mercadopago', 'assets', 'landing', 'p', 'precios', 'terminos', 'privacidad', 'registro'];
 
 export function validSlug(s: string): boolean {
   return /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(s) && !RESERVED_SLUGS.includes(s);

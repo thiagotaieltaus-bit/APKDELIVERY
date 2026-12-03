@@ -46,7 +46,7 @@ const HIDE = '.demo-banner, .help-note, .help, .wp-fab, .toasts { display: none 
   await p.locator('.notify-card').screenshot({ path: `${OUT}/aviso.png` });
 
   // Seguimiento del cliente
-  const token = await p.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v2')).orders.find((o) => o.status === 'accepted').trackingToken);
+  const token = await p.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v3')).orders.find((o) => o.status === 'accepted').trackingToken);
   await go(m, `/demo/pedido/${token}`);
   await m.screenshot({ path: `${OUT}/seguimiento.png` });
 

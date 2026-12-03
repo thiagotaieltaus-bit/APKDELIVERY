@@ -25,6 +25,7 @@ import type {
   Order,
   OrderInput,
   Plan,
+  PaymentReport,
   PlatformSettings,
   Product,
   Session,
@@ -50,9 +51,21 @@ interface Db {
   payments: MembershipPayment[];
   events: BusinessEvent[];
   counters: Record<string, number>;
+  intents: DemoIntent[];
+  reports: PaymentReport[];
 }
 
-const KEY = 'pp_demo_db_v2';
+interface DemoIntent {
+  id: string;
+  businessId: string;
+  months: number;
+  amount: number;
+  days: number;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+}
+
+const KEY = 'pp_demo_db_v3';
 const SESSION_KEY = 'pp_demo_session';
 const CHANNEL = 'pp_demo_changes';
 
@@ -202,6 +215,7 @@ function seed(): Db {
       transferAlias: 'geskko.pagos',
       contactEmail: 'hola@geskko.com',
       styles: { custom: [], names: {} },
+      mpEnabled: true,
     },
     plans: [
       {
@@ -227,6 +241,8 @@ function seed(): Db {
     payments: [],
     events: [],
     counters: {},
+    intents: [],
+    reports: [],
   };
   const specs = [
     { template: 'generico', name: 'Tienda Demo', slug: 'demo', plan: 'premium' as const, paidUntil: addDays(today, 25), owner: DEMO_USERS.owner.email },
@@ -346,6 +362,45 @@ function findBusiness(id: string): Business {
 }
 
 const recentByPhone = new Map<string, number[]>();
+
+/** Acredita una cuota (misma regla que apply_membership_payment en SQL, idempotente por externalId). */
+function applyPayment(d: Db, b: Business, amount: number, method: MembershipPayment['method'], days: number, note: string, externalId: string | null): MembershipPayment {
+  if (externalId) {
+    const prev = d.payments.find((x) => x.externalId === externalId);
+    if (prev) return prev;
+  }
+  const { from, to } = extendPaidUntil(b, days);
+  b.paidUntil = to;
+  b.courtesy = false;
+  const pay: MembershipPayment = { id: uid(), businessId: b.id, amount, method, days, externalId, note, periodFrom: from, periodTo: to, createdAt: now() };
+  d.payments.push(pay);
+  event(d, b.id, 'pago', `Pago registrado: $${amount} (${method}), vence ${to}`);
+  return pay;
+}
+
+/** Simula el aviso de Mercado Pago en modo demo. */
+export function completeDemoCheckout(intentId: string, approve: boolean): { business: Business; intent: DemoIntent } {
+  const d = db();
+  const i = d.intents.find((x) => x.id === intentId);
+  if (!i) throw new Error('Pago no encontrado.');
+  const b = findBusiness(i.businessId);
+  if (i.status === 'pending') {
+    if (approve) {
+      applyPayment(d, b, i.amount, 'mercadopago', i.days, `Mercado Pago · ${i.months === 1 ? '1 mes' : `${i.months} meses`}`, `mp:demo-${i.id}`);
+      i.status = 'approved';
+    } else i.status = 'rejected';
+    save(d);
+  }
+  return { business: b, intent: i };
+}
+
+export function getDemoIntent(intentId: string): { intent: DemoIntent; business: Business; planName: string; brand: string } | null {
+  const d = db();
+  const i = d.intents.find((x) => x.id === intentId);
+  if (!i) return null;
+  const b = findBusiness(i.businessId);
+  return { intent: i, business: b, planName: d.plans.find((p) => p.code === b.plan)?.name ?? '', brand: d.platform.brandName };
+}
 
 function createBusinessRecord(d: Db, input: { template: string; name: string; slug: string; plan: Business['plan']; whatsapp: string; theme?: Partial<Business['theme']>; trialDays: number; ownerEmail: string; ownerPassword: string }): Business {
   if (!validSlug(input.slug)) throw new Error('El link solo puede tener letras minúsculas, números y guiones (3 a 40).');
@@ -558,6 +613,65 @@ export function createLocalApi(): Api {
         window.removeEventListener(CHANNEL, onChange);
       };
     },
+    async createCheckout(businessId, months) {
+      requireBusinessAccess(businessId);
+      const d = db();
+      if (!d.platform.mpEnabled) throw new Error('El pago con Mercado Pago todavía no está activado.');
+      const m = Math.floor(months);
+      if (!(m >= 1 && m <= 12)) throw new Error('Cantidad de meses inválida.');
+      const b = findBusiness(businessId);
+      const price = d.plans.find((p) => p.code === b.plan)?.priceMonthly ?? 0;
+      const i: DemoIntent = { id: uid(), businessId, months: m, amount: price * m, days: d.platform.periodDays * m, status: 'pending', createdAt: now() };
+      d.intents.push(i);
+      save(d);
+      return delay({ url: `/demo-mercadopago?i=${i.id}` });
+    },
+    async reportPayment(businessId, r) {
+      requireBusinessAccess(businessId);
+      const d = db();
+      if (!(r.amount > 0)) throw new Error('Escribí el monto que pagaste.');
+      if (d.reports.filter((x) => x.businessId === businessId && x.status === 'pending').length >= 5) throw new Error('Ya tenés varios pagos informados en revisión. Esperá a que se confirmen.');
+      let receiptPath = '';
+      if (r.receipt) {
+        receiptPath = await new Promise<string>((res, rej) => {
+          const fr = new FileReader();
+          fr.onload = () => res(String(fr.result));
+          fr.onerror = () => rej(new Error('No se pudo leer el comprobante.'));
+          fr.readAsDataURL(r.receipt!);
+        });
+      }
+      const rep: PaymentReport = {
+        id: uid(),
+        businessId,
+        amount: Math.round(r.amount),
+        months: r.months,
+        app: r.app.slice(0, 60),
+        reference: r.reference.slice(0, 80),
+        receiptPath,
+        note: r.note.slice(0, 300),
+        status: 'pending',
+        reviewNote: '',
+        createdAt: now(),
+        reviewedAt: null,
+      };
+      d.reports.push(rep);
+      event(d, businessId, 'pago_informado', `Pago informado: $${rep.amount} por ${rep.app || 'transferencia'}`);
+      save(d);
+      return delay(rep);
+    },
+    async listPaymentReports(businessId) {
+      const u = requireUser();
+      if (businessId) requireBusinessAccess(businessId);
+      else if (u.role !== 'superadmin') throw new Error('Solo el administrador puede ver todos.');
+      return delay(
+        db()
+          .reports.filter((r) => !businessId || r.businessId === businessId)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      );
+    },
+    async receiptUrl(path) {
+      return path;
+    },
     async listMyPayments(businessId) {
       requireBusinessAccess(businessId);
       return delay(db().payments.filter((p) => p.businessId === businessId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
@@ -673,14 +787,28 @@ export function createLocalApi(): Api {
       const d = db();
       const b = findBusiness(id);
       if (!(p.amount >= 0) || !(p.days > 0)) throw new Error('Monto o días inválidos.');
-      const { from, to } = extendPaidUntil(b, p.days);
-      b.paidUntil = to;
-      b.courtesy = false;
-      const pay: MembershipPayment = { id: uid(), businessId: id, amount: p.amount, method: p.method, days: p.days, externalId: null, note: p.note, periodFrom: from, periodTo: to, createdAt: now() };
-      d.payments.push(pay);
-      event(d, id, 'pago', `Pago registrado: $${p.amount} (${p.method}), vence ${to}`);
+      const pay = applyPayment(d, b, p.amount, p.method, p.days, p.note, null);
       save(d);
       return delay(pay);
+    },
+    async reviewPaymentReport(id, approve, note) {
+      requireAdmin();
+      const d = db();
+      const r = d.reports.find((x) => x.id === id);
+      if (!r) throw new Error('Pago informado no encontrado.');
+      if (r.status !== 'pending') throw new Error('Ese pago ya fue revisado.');
+      const b = findBusiness(r.businessId);
+      if (approve) {
+        applyPayment(d, b, r.amount, 'transfer', d.platform.periodDays * r.months, [r.app, r.reference, note].filter(Boolean).join(' · '), `report:${r.id}`);
+        r.status = 'approved';
+      } else {
+        r.status = 'rejected';
+        event(d, b.id, 'pago_rechazado', `Pago informado rechazado${note ? `: ${note}` : ''}`);
+      }
+      r.reviewNote = note;
+      r.reviewedAt = now();
+      save(d);
+      return delay(r);
     },
     async listPayments(businessId) {
       requireAdmin();

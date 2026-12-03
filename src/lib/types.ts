@@ -76,6 +76,8 @@ export interface BusinessSettings {
   };
   paymentMethods: Record<PaymentMethodKey, boolean>;
   transferAlias: string;
+  /** Link de pago del comercio (Mercado Pago, MODO, Ualá, etc.). Opcional. */
+  paymentLink?: string;
   timeSlots: string[];
   orderFields: {
     notes: FieldMode;
@@ -229,6 +231,26 @@ export interface PlatformSettings {
   transferAlias: string;
   contactEmail: string;
   styles: StyleLibrary;
+  /** Cobro de cuotas con Mercado Pago activado (requiere la credencial en Supabase). */
+  mpEnabled: boolean;
+}
+
+export type ReportStatus = 'pending' | 'approved' | 'rejected';
+
+/** Pago que informa un comercio (transferencia desde cualquier app o banco). */
+export interface PaymentReport {
+  id: string;
+  businessId: string;
+  amount: number;
+  months: number;
+  app: string;
+  reference: string;
+  receiptPath: string;
+  note: string;
+  status: ReportStatus;
+  reviewNote: string;
+  createdAt: string;
+  reviewedAt: string | null;
 }
 
 export type MembershipMethod = 'transfer' | 'mercadopago' | 'cash' | 'other';

@@ -1,5 +1,6 @@
 import { CreditCard, LayoutDashboard, LayoutTemplate, Palette, Plus, Settings, Users } from 'lucide-react';
 import { HelpToggle } from '../../components/Help';
+import { useEffect } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../api';
 import { BackOffice } from '../../components/Layout';
@@ -20,6 +21,13 @@ export default function Admin() {
   const nav = useNavigate();
   const loc = useLocation();
   const platform = useAsync(() => api.getPlatform(), []);
+  const reports = useAsync(() => (session?.role === 'superadmin' ? api.listPaymentReports() : Promise.resolve([])), [session?.role, loc.pathname]);
+  const toConfirm = reports.data?.filter((r) => r.status === 'pending').length ?? 0;
+  const reloadReports = reports.reload;
+  useEffect(() => {
+    window.addEventListener('geskko:reports-changed', reloadReports);
+    return () => window.removeEventListener('geskko:reports-changed', reloadReports);
+  }, [reloadReports]);
   if (loading) return <div className="center-page"><div className="spinner" /></div>;
   if (!session) return <Navigate to="/login?next=/admin" replace />;
   if (session.role !== 'superadmin') return <Navigate to="/panel" replace />;
@@ -34,7 +42,7 @@ export default function Admin() {
       nav={[
         { to: '/admin', label: 'Inicio', icon: <LayoutDashboard />, end: true, section: 'General' },
         { to: '/admin/comercios', label: 'Clientes', icon: <Users />, end: false, section: 'General' },
-        { to: '/admin/pagos', label: 'Cobros', icon: <CreditCard />, section: 'General' },
+        { to: '/admin/pagos', label: 'Cobros', icon: <CreditCard />, section: 'General', count: toConfirm },
         { to: '/admin/plantillas', label: 'Plantillas', icon: <LayoutTemplate />, section: 'Configuración' },
         { to: '/admin/estilos', label: 'Estilos', icon: <Palette />, section: 'Configuración' },
         { to: '/admin/ajustes', label: 'Planes y ajustes', icon: <Settings />, section: 'Configuración' },

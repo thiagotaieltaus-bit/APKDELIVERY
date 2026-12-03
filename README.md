@@ -114,6 +114,8 @@ En **Settings → Secrets and variables → Actions** del repositorio:
 npm run build:demo && npx vite preview --port 4173 &
 npm run test:e2e   # tienda, pedido, panel, seguimiento, cobro, alta de cliente
 node scripts/e2e-estilos.mjs   # estilos, vista previa en vivo, ajustes, página de venta
+node scripts/e2e-cobros.mjs    # Mercado Pago simulado, pagos informados, link de pago
+deno run --allow-env --allow-read --allow-net supabase/functions/tests/webhook_test.ts
 node scripts/landing-shots.cjs # regenera las capturas de la página de venta (public/landing)
 
 # Base de datos (necesita un Postgres 16 local)
@@ -131,13 +133,13 @@ GitHub Actions corre el lint, el build y las pruebas de la base en cada push.
 | 2. Plantilla de tienda | Lista: menú, variantes, carrito, WhatsApp, precio recalculado en el servidor, temas |
 | 3. Panel del comercio | Listo: productos, fotos comprimidas, horarios, zonas, alias, QR |
 | 4. Panel de administrador | Listo: clientes, alta desde plantilla, copia de clientes, importar planilla, pagos, cortesía, bloqueo automático |
-| 5. Mercado Pago | Base lista (pagos idempotentes en la base); falta conectar la suscripción y el webhook |
+| 5. Cobros | Listo: Mercado Pago (Checkout Pro + webhook verificado) y transferencias desde cualquier app con “Informar pago”. Guía: [docs/MERCADO-PAGO.md](docs/MERCADO-PAGO.md) |
 | 6. Premium | Listo: tablero en tiempo real, sonido, avisos por WhatsApp editables, seguimiento, estadísticas |
 | 7. Página de venta | Versión inicial; faltan capturas, preguntas frecuentes, términos y privacidad |
 | 8. Pilotos | Pendiente |
 
 Pendientes técnicos conocidos:
 
-- Mercado Pago (Fase 5): Edge Function de webhook que verifique el pago contra la API y llame a `apply_membership_payment` con el id de pago.
+- Débito automático mensual (suscripción de Mercado Pago), si se quiere sumar al pago por link.
 - Anti-robots invisible de Cloudflare Turnstile en el formulario de pedido. El límite por teléfono y por minuto ya está activo.
 - Íconos del manifiesto por comercio, para que cada tienda se instale con su propio logo.

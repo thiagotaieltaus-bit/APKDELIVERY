@@ -28,6 +28,7 @@ import { WhatsAppIcon } from '../../components/WhatsApp';
 import { Button, Field, Modal, useAsync } from '../../components/ui';
 import {
   DAY_NAMES,
+  PAYMENT_HINT,
   PAYMENT_LABEL,
   hoursSummary,
   isOpenNow,
@@ -871,7 +872,11 @@ function CheckoutSheet({
                 const Ico = PAY_ICON[k];
                 return (
                   <button key={k} type="button" className={`pick ${form.paymentMethod === k ? 'on' : ''}`} onClick={() => set('paymentMethod', k)}>
-                    <Ico /> {PAYMENT_LABEL[k]}
+                    <Ico />
+                    <span>
+                      {PAYMENT_LABEL[k]}
+                      <small>{PAYMENT_HINT[k]}</small>
+                    </span>
                   </button>
                 );
               })}
@@ -897,6 +902,17 @@ function CheckoutSheet({
               >
                 {copied ? <Check /> : <Copy />} {copied ? 'Copiado' : 'Copiar'}
               </Button>
+            </div>
+          )}
+          {form.paymentMethod === 'transfer' && !s.transferAlias && (
+            <div className="muted small anim-in">El comercio te pasa los datos para transferir por WhatsApp.</div>
+          )}
+          {form.paymentMethod === 'mercadopago' && (
+            <div className="alias-box anim-in">
+              <div>
+                <div className="muted xs">Pagás con tarjeta de cualquier banco, dinero en cuenta o QR</div>
+                <strong>{s.paymentLink ? 'Al confirmar te mostramos el link de pago' : 'El comercio te manda el link de pago por WhatsApp'}</strong>
+              </div>
             </div>
           )}
           {s.orderFields.notes !== 'off' && (
@@ -983,6 +999,11 @@ function Done({ business: b, order, premium, onBack }: { business: Business; ord
         <a className="btn wa lg block wa-pulse" href={link} target="_blank" rel="noreferrer">
           <WhatsAppIcon size={20} /> Enviar pedido por WhatsApp
         </a>
+        {order.paymentMethod === 'mercadopago' && /^https:\/\//i.test(b.settings.paymentLink ?? '') && (
+          <a className="btn primary lg block" href={b.settings.paymentLink} target="_blank" rel="noreferrer">
+            Pagar {money(order.total)} ahora
+          </a>
+        )}
         {premium && (
           <a className="btn lg block" href={trackingUrl(b.slug, order.trackingToken)}>
             Seguir mi pedido

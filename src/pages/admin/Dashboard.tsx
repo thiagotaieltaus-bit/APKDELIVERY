@@ -10,11 +10,12 @@ import type { BusinessSummary } from '../../lib/types';
 
 export default function Dashboard() {
   const { session } = useAuth();
-  const { data, error } = useAsync(() => Promise.all([api.listBusinesses(), api.listPlans(), api.listPayments()]), []);
+  const { data, error } = useAsync(() => Promise.all([api.listBusinesses(), api.listPlans(), api.listPayments(), api.listPaymentReports()]), []);
   const nav = useNavigate();
   if (error) return <div className="alert bad">{error}</div>;
   if (!data) return <DashSkeleton />;
-  const [list, plans, payments] = data;
+  const [list, plans, payments, reports] = data;
+  const toConfirm = reports.filter((r) => r.status === 'pending');
   const price = (code: string) => plans.find((p) => p.code === code)?.priceMonthly ?? 0;
 
   const live = list.filter((s) => s.state !== 'cancelled');
@@ -33,6 +34,7 @@ export default function Dashboard() {
   const dateLabel = rawDate.charAt(0).toUpperCase() + rawDate.slice(1);
 
   const todos = [
+    toConfirm.length > 0 && { n: toConfirm.length, color: 'var(--green)', title: `${toConfirm.length} ${toConfirm.length === 1 ? 'pago informado' : 'pagos informados'} para confirmar`, sub: 'Transferencias desde otras apps', to: '/admin/pagos' },
     soon.length > 0 && { n: soon.length, color: 'var(--orange)', title: `${soon.length} ${soon.length === 1 ? 'cliente vence' : 'clientes vencen'} esta semana`, sub: 'Mandales un recordatorio', to: '/admin/comercios?estado=pronto' },
     grace.length > 0 && { n: grace.length, color: 'var(--red)', title: `${grace.length} en período de gracia`, sub: 'Se pausan si no pagan', to: '/admin/comercios?estado=grace' },
     suspended.length > 0 && { n: suspended.length, color: '#64748b', title: `${suspended.length} ${suspended.length === 1 ? 'tienda pausada' : 'tiendas pausadas'}`, sub: 'Por falta de pago', to: '/admin/comercios?estado=suspended' },
