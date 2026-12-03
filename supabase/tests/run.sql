@@ -264,3 +264,102 @@ begin
 end $$;
 
 \echo 'TODAS LAS PRUEBAS PASARON'
+
+-- ===== Promociones, stock, prueba Premium y abrir fuera de horario (0008) =====
+do $$
+declare
+  s jsonb := '{"useHours": true, "hours": {"0": {"open": false, "ranges": []}}}';
+begin
+  assert not public.is_open_now(s, '2026-11-29 12:00 America/Argentina/Buenos_Aires'), 'domingo sin horario: cerrado';
+  assert public.is_open_now(s || '{"openOn":"2026-11-29"}', '2026-11-29 12:00 America/Argentina/Buenos_Aires'), 'abrir hoy fuera de horario';
+  assert public.is_open_now(s || '{"openOn":"2026-11-29","closures":[{"date":"2026-11-29","reason":"x"}]}', '2026-11-29 12:00 America/Argentina/Buenos_Aires'), 'abrir hoy gana al feriado';
+  assert not public.is_open_now(s || '{"openOn":"2026-11-29","closedOn":"2026-11-29"}', '2026-11-29 12:00 America/Argentina/Buenos_Aires'), 'cerrar hoy gana a todo';
+  assert not public.is_open_now(s || '{"openOn":"2026-11-28"}', '2026-11-29 12:00 America/Argentina/Buenos_Aires'), 'abrir vale solo ese día';
+end $$;
+
+do $$
+declare
+  items jsonb := '[
+    {"productId":"p1","quantity":3,"unitPrice":1000,"lineTotal":3000},
+    {"productId":"p1","quantity":1,"unitPrice":1200,"lineTotal":1200},
+    {"productId":"p2","quantity":2,"unitPrice":5000,"lineTotal":10000}]';
+  promos jsonb := '{"promotions":[
+    {"id":"a","name":"2x1","kind":"nxm","active":true,"buy":2,"pay":1,"percent":0,"productIds":["p1"],"categoryIds":[],"days":[],"until":""},
+    {"id":"b","name":"15 off","kind":"percent","active":true,"percent":15,"productIds":[],"categoryIds":[],"days":[],"until":""},
+    {"id":"c","name":"efectivo","kind":"order","active":true,"percent":10,"minSubtotal":5000,"payment":"cash","productIds":[],"categoryIds":[],"days":[],"until":""},
+    {"id":"d","name":"vieja","kind":"order","active":true,"percent":50,"minSubtotal":0,"payment":"","productIds":[],"categoryIds":[],"days":[],"until":"2020-01-01"},
+    {"id":"e","name":"apagada","kind":"percent","active":false,"percent":90,"productIds":[],"categoryIds":[],"days":[],"until":""}]}';
+  r jsonb;
+begin
+  -- p1: 4 unidades, 2x1 → 2 gratis a $1000 = 2000 (mejor que 15 % de 4200 = 630). p2: 15 % de 10000 = 1500.
+  -- base 14200 - 3500 = 10700; efectivo 10 % = 1070. Total descuento 4570.
+  r := public.apply_promotions(promos, items, 'cash');
+  assert (r ->> 'discount')::int = 4570, 'promos: descuento total ' || r::text;
+  assert jsonb_array_length(r -> 'promotions') = 3, 'promos: tres aplicadas';
+  r := public.apply_promotions(promos, items, 'transfer');
+  assert (r ->> 'discount')::int = 3500, 'promo de efectivo no aplica con transferencia';
+  r := public.apply_promotions('{"promotions":[{"id":"s","name":"2da","kind":"second","active":true,"percent":50,"productIds":[],"categoryIds":[],"days":[],"until":""}]}', items, 'cash');
+  -- p1: 2 pares × 1000 × 50 % = 1000 ; p2: 1 par × 5000 × 50 % = 2500
+  assert (r ->> 'discount')::int = 3500, '2da al 50 %: ' || r::text;
+end $$;
+
+-- Stock: pedido con control de stock, límite, cancelación devuelve, borrar devuelve.
+do $$
+declare
+  v_b uuid;
+  v_p uuid;
+  r jsonb;
+  v_left int;
+  v_order uuid;
+  ok boolean;
+begin
+  select id into v_b from public.businesses where slug = 'comercio-a';
+  update public.businesses set plan = 'premium', settings = settings || '{"useHours": false, "closedOn": null, "closures": [], "openOn": null}' where id = v_b;
+  insert into public.products (business_id, name, price, track_stock, stock) values (v_b, 'Torta', 1000, true, 3) returning id into v_p;
+  r := public.create_order('comercio-a', jsonb_build_object('customerName','Stock','phone','1166660001','fulfillment','pickup','paymentMethod','cash',
+    'items', jsonb_build_array(jsonb_build_object('productId', v_p, 'quantity', 2))));
+  v_order := (r -> 'order' ->> 'id')::uuid;
+  select stock into v_left from public.products where id = v_p;
+  assert v_left = 1, 'stock baja a 1';
+  assert (r -> 'order' -> 'items' -> 0 ->> 'stocked')::boolean, 'item marcado como descontado';
+  begin
+    perform public.create_order('comercio-a', jsonb_build_object('customerName','Stock','phone','1166660002','fulfillment','pickup','paymentMethod','cash',
+      'items', jsonb_build_array(jsonb_build_object('productId', v_p, 'quantity', 2))));
+    ok := false;
+  exception when others then ok := sqlerrm like 'Quedan 1 de "Torta"%';
+  end;
+  assert ok, 'no vende más de lo que hay';
+  update public.orders set status = 'cancelled' where id = v_order;
+  select stock into v_left from public.products where id = v_p;
+  assert v_left = 3, 'cancelar devuelve el stock';
+  update public.orders set status = 'new' where id = v_order;
+  select stock into v_left from public.products where id = v_p;
+  assert v_left = 1, 'reactivar vuelve a descontar';
+  delete from public.orders where id = v_order;
+  select stock into v_left from public.products where id = v_p;
+  assert v_left = 3, 'borrar un pedido sin entregar devuelve el stock';
+  -- Sin Premium no hay control de stock ni promos.
+  update public.businesses set plan = 'basic', premium_until = null,
+    settings = settings || '{"promotions":[{"id":"x","name":"todo 50","kind":"order","active":true,"percent":50,"minSubtotal":0,"payment":"","productIds":[],"categoryIds":[],"days":[],"until":""}]}' where id = v_b;
+  r := public.create_order('comercio-a', jsonb_build_object('customerName','Stock','phone','1166660003','fulfillment','pickup','paymentMethod','cash',
+    'items', jsonb_build_array(jsonb_build_object('productId', v_p, 'quantity', 5))));
+  assert (r -> 'order' ->> 'discount')::int = 0 and (r ->> 'premium')::boolean = false, 'básico: sin promos';
+  select stock into v_left from public.products where id = v_p;
+  assert v_left = 3, 'básico: no descuenta stock';
+  -- En prueba Premium sí.
+  update public.businesses set premium_until = public.today_ar() where id = v_b;
+  r := public.create_order('comercio-a', jsonb_build_object('customerName','Stock','phone','1166660004','fulfillment','pickup','paymentMethod','cash',
+    'items', jsonb_build_array(jsonb_build_object('productId', v_p, 'quantity', 2))));
+  assert (r -> 'order' ->> 'discount')::int = 1000 and (r -> 'order' ->> 'total')::int = 1000, 'prueba: aplica promo ' || (r -> 'order')::text;
+  assert (r ->> 'premium')::boolean, 'prueba: cuenta como Premium';
+end $$;
+
+do $$
+declare b public.businesses;
+begin
+  insert into public.businesses (slug, name, plan, paid_until) values ('nuevo-basico', 'Nuevo', 'basic', public.today_ar() + 30) returning * into b;
+  assert b.premium_until = public.today_ar() + 6, 'alta básica: 7 días de prueba Premium';
+  insert into public.businesses (slug, name, plan, paid_until) values ('nuevo-premium', 'Nuevo P', 'premium', public.today_ar() + 30) returning * into b;
+  assert b.premium_until is null, 'alta premium: sin prueba';
+end $$;
+select 'PRUEBAS 0008 PASARON';

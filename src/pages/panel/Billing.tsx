@@ -5,9 +5,9 @@ import { api } from '../../api';
 import { compressImage } from '../../api/supabase';
 import { Help, HelpNote } from '../../components/Help';
 import { PageHead } from '../../components/Layout';
-import { Button, EmptyState, Field, Modal, PageSkeleton, Ring, Segmented, StateBadge, formatDate, formatDateLong, useAsync, useToast } from '../../components/ui';
+import { Button, EmptyState, Field, Modal, PageSkeleton, Ring, StateBadge, formatDate, formatDateLong, useAsync, useToast } from '../../components/ui';
 import { WhatsAppIcon } from '../../components/WhatsApp';
-import { diffDays, money, todayISO, waLink } from '../../lib/domain';
+import { diffDays, money, prepayPrice, todayISO, waLink } from '../../lib/domain';
 import type { PaymentReport, Plan, PlatformSettings } from '../../lib/types';
 import { usePanel } from './Panel';
 
@@ -63,7 +63,8 @@ export default function Billing() {
   const [plans, platform, payments, reports] = data;
   const plan = plans.find((p) => p.code === b.plan);
   const price = plan?.priceMonthly ?? 0;
-  const total = price * months;
+  const quote = prepayPrice(price, months, platform.prepayDiscounts);
+  const total = quote.total;
   const daysLeft = diffDays(b.paidUntil, todayISO());
   const blocked = state === 'suspended' || state === 'cancelled';
   const ringColor = daysLeft < 0 ? 'var(--red)' : daysLeft <= 5 ? 'var(--orange)' : 'url(#ringGrad)';
@@ -163,20 +164,33 @@ export default function Billing() {
             <h2 className="row" style={{ margin: 0 }}>
               Pagar mi plan <Help>Podés pagar varios meses juntos. Los días se suman a tu vencimiento actual: pagar antes no te hace perder ninguno.</Help>
             </h2>
-            <div className="row">
-              <span className="muted small">¿Cuántos meses?</span>
-              <Segmented
-                value={String(months)}
-                onChange={(v) => setMonths(Number(v))}
-                options={[1, 3, 6, 12].map((m) => ({ value: String(m), label: m === 1 ? '1 mes' : `${m} meses` }))}
-              />
-            </div>
+          </div>
+          <div className="term-grid" role="radiogroup" aria-label="¿Cuántos meses querés pagar?">
+            {[1, 3, 6, 12].map((m) => {
+              const q = prepayPrice(price, m, platform.prepayDiscounts);
+              const best = m === 12 && q.percent > 0;
+              return (
+                <button key={m} type="button" role="radio" aria-checked={months === m} className={`term${months === m ? ' on' : ''}`} onClick={() => setMonths(m)}>
+                  {q.percent > 0 && <span className={`term-off${best ? ' best' : ''}`}>{best ? `Mejor precio · -${q.percent} %` : `-${q.percent} %`}</span>}
+                  <span className="term-n">{m === 1 ? '1 mes' : `${m} meses`}</span>
+                  <strong className="tabular">{money(Math.floor(q.total / m))}</strong>
+                  <span className="muted xs">por mes</span>
+                  <span className="term-total tabular">{m === 1 ? 'Pago mensual' : `${money(q.total)} en un pago`}</span>
+                </button>
+              );
+            })}
           </div>
           <div className="pay-total">
             <span className="muted">Total a pagar</span>
             <strong className="tabular">{money(total)}</strong>
             <span className="muted small">
               {months === 1 ? '1 mes' : `${months} meses`} del plan {plan?.name} · cubre {platform.periodDays * months} días
+              {quote.percent > 0 && (
+                <>
+                  {' '}
+                  · <span className="save">ahorrás {money(quote.full - quote.total)}</span>
+                </>
+              )}
             </span>
           </div>
 

@@ -7,7 +7,7 @@ import { PageHead } from '../../components/Layout';
 import { WithPreview } from '../../components/LivePreview';
 import { Help, HelpNote } from '../../components/Help';
 import { Button, Field, Switch, useToast } from '../../components/ui';
-import { DAY_NAMES, DEFAULT_MESSAGES, PAYMENT_LABEL, formatDayMonth, isOpenNow, orderStatusLabel, todayISO, uid } from '../../lib/domain';
+import { DAY_NAMES, DEFAULT_MESSAGES, PAYMENT_LABEL, formatDayMonth, isOpenNow, orderStatusLabel, todayISO, uid, instagramUrl } from '../../lib/domain';
 import type { BusinessSettings, FieldMode, OrderStatus, PaymentMethodKey } from '../../lib/types';
 import { usePanel } from './Panel';
 
@@ -17,8 +17,8 @@ export default function StoreSettings() {
   const [info, setInfo] = useState({ name: b.name, tagline: b.tagline, whatsapp: b.whatsapp, address: b.address, instagram: b.instagram });
   const [s, setS] = useState<BusinessSettings>(structuredClone(b.settings));
   const [busy, setBusy] = useState(false);
-  const baseline = JSON.stringify({ info: { name: b.name, tagline: b.tagline, whatsapp: b.whatsapp, address: b.address, instagram: b.instagram }, s: { ...b.settings, closedOn: null, closedReason: '' } });
-  const dirty = JSON.stringify({ info, s: { ...s, closedOn: null, closedReason: '' } }) !== baseline;
+  const baseline = JSON.stringify({ info: { name: b.name, tagline: b.tagline, whatsapp: b.whatsapp, address: b.address, instagram: b.instagram }, s: { ...b.settings, closedOn: null, closedReason: '', openOn: null } });
+  const dirty = JSON.stringify({ info, s: { ...s, closedOn: null, closedReason: '', openOn: null } }) !== baseline;
   useUnsavedChanges(dirty);
 
   // Se puede guardar a medias: lo que falte queda en "Pendientes" del Inicio.
@@ -27,8 +27,9 @@ export default function StoreSettings() {
     setBusy(true);
     try {
       const closures = (s.closures ?? []).filter((c) => c.date).sort((x, y) => x.date.localeCompare(y.date));
-      const upd = await api.updateBusiness(b.id, { ...info, settings: { ...s, closures, closedOn: b.settings.closedOn, closedReason: b.settings.closedReason ?? '' } });
+      const upd = await api.updateBusiness(b.id, { ...info, instagram: instagramUrl(info.instagram) ? '@' + instagramUrl(info.instagram).split('/').pop() : info.instagram.trim(), settings: { ...s, closures, closedOn: b.settings.closedOn, closedReason: b.settings.closedReason ?? '', openOn: b.settings.openOn ?? null, promotions: b.settings.promotions ?? [] } });
       setBusiness(upd);
+      setInfo((x) => ({ ...x, instagram: upd.instagram }));
       setS(structuredClone(upd.settings));
       refresh();
       const waOk = info.whatsapp.replace(/\D/g, '').length >= 10;
@@ -59,7 +60,7 @@ export default function StoreSettings() {
             business={b}
             onChange={(upd) => {
               setBusiness(upd);
-              setS((x) => ({ ...x, closedOn: upd.settings.closedOn, closedReason: upd.settings.closedReason }));
+              setS((x) => ({ ...x, closedOn: upd.settings.closedOn, closedReason: upd.settings.closedReason, openOn: upd.settings.openOn ?? null }));
             }}
           />
         }
@@ -86,8 +87,17 @@ export default function StoreSettings() {
             <Field label="Dirección del local">
               <input className="input" value={info.address} onChange={(e) => setInfo({ ...info, address: e.target.value })} />
             </Field>
-            <Field label="Instagram">
-              <input className="input" value={info.instagram} placeholder="@tucomercio" onChange={(e) => setInfo({ ...info, instagram: e.target.value })} />
+            <Field
+              label="Instagram (aparece el logo en tu tienda)"
+              hint={
+                info.instagram.trim()
+                  ? instagramUrl(info.instagram)
+                    ? `Al tocar el logo se abre ${instagramUrl(info.instagram).replace('https://', '')}`
+                    : 'Escribí tu usuario (ej. @tucomercio) o pegá el link de tu perfil.'
+                  : 'Pegá el link de tu perfil o escribí tu usuario.'
+              }
+            >
+              <input className="input" value={info.instagram} placeholder="@tucomercio o instagram.com/tucomercio" onChange={(e) => setInfo({ ...info, instagram: e.target.value })} />
             </Field>
           </div>
           <div className="grid2">

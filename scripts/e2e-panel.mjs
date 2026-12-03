@@ -93,8 +93,8 @@ await nav('Ventas').click();
 await page.getByRole('button', { name: 'Volver' }).click();
 ok(await vis(page.getByRole('heading', { name: 'Productos' })), 'el botón "Volver" regresa a la pantalla anterior');
 await page.locator('.bo-top').getByRole('link', { name: /Página principal/ }).click();
-ok(await vis(page.getByText('Conectado con tu WhatsApp')), 'el botón "Página principal" lleva a la página de venta');
-ok(await vis(page.getByRole('link', { name: 'Ir a mi panel' })), 'con sesión iniciada, la página principal ofrece volver al panel');
+ok(await vis(page.getByRole('heading', { name: /Gestioná tus pedidos/ })), 'el botón "Página principal" lleva a la página de venta');
+ok(await vis(page.getByRole('link', { name: 'Mi panel' })), 'con sesión iniciada, la página principal ofrece volver al panel');
 
 // Administrador: cliente sin usuario, permiso de apariencia
 await page.goto(`${BASE}/panel`);

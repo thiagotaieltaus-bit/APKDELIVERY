@@ -462,12 +462,15 @@ export function formatDateLong(iso: string): string {
   return d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
+/** Todas las horas del sistema se muestran en hora de Argentina, aunque la compu esté en otra zona. */
+const AR_TZ = 'America/Argentina/Buenos_Aires';
+
 export function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleString('es-AR', { timeZone: AR_TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 
 export function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return new Date(iso).toLocaleTimeString('es-AR', { timeZone: AR_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 
 export function timeAgo(iso: string, now = Date.now()): string {

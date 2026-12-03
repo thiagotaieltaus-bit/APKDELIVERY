@@ -63,8 +63,10 @@ export interface Api {
   saveProduct(p: Product): Promise<Product>;
   deleteProduct(id: string): Promise<void>;
   uploadImage(businessId: string, file: Blob): Promise<string>;
-  listOrders(businessId: string, opts?: { from?: string; limit?: number }): Promise<Order[]>;
-  updateOrder(id: string, patch: { status?: OrderStatus; paid?: boolean }): Promise<Order>;
+  listOrders(businessId: string, opts?: { from?: string; to?: string; limit?: number }): Promise<Order[]>;
+  updateOrder(id: string, patch: { status?: OrderStatus; paid?: boolean; priority?: number }): Promise<Order>;
+  /** Borra un pedido (si no estaba entregado ni cancelado, devuelve el stock). */
+  deleteOrder(id: string): Promise<void>;
   subscribeOrders(businessId: string, onChange: () => void): () => void;
   listMyPayments(businessId: string): Promise<MembershipPayment[]>;
   /** Link de pago de Mercado Pago para la cuota (meses por adelantado). */
@@ -78,7 +80,7 @@ export interface Api {
   createBusiness(input: NewBusinessInput): Promise<Business>;
   duplicateBusiness(sourceId: string, name: string, slug: string, ownerEmail: string, ownerPassword: string): Promise<Business>;
   importCatalog(businessId: string, rows: CatalogImportRow[], replace: boolean): Promise<number>;
-  adminUpdateBusiness(id: string, patch: Partial<Pick<Business, 'slug' | 'plan' | 'graceDays' | 'adminNotes' | 'template'>>): Promise<Business>;
+  adminUpdateBusiness(id: string, patch: Partial<Pick<Business, 'slug' | 'plan' | 'graceDays' | 'adminNotes' | 'template' | 'premiumUntil'>>): Promise<Business>;
   setStatus(id: string, status: Business['status']): Promise<Business>;
   giveDays(id: string, days: number, note: string): Promise<Business>;
   registerPayment(id: string, p: { amount: number; method: MembershipMethod; days: number; note: string }): Promise<MembershipPayment>;

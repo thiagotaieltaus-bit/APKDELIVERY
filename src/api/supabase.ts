@@ -2,6 +2,7 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { OwnerSetupError, type Api } from './api';
+import { DEFAULT_PREPAY } from '../lib/domain';
 import { getTemplate, optionsFromTemplate, settingsFromTemplate, BASE_THEME } from '../lib/templates';
 import type {
   Business,
@@ -28,6 +29,7 @@ const toBusiness = (r: Row): Business => ({
   plan: r.plan,
   status: r.status,
   paidUntil: r.paid_until,
+  premiumUntil: r.premium_until ?? null,
   courtesy: !!r.courtesy,
   graceDays: r.grace_days,
   whatsapp: r.whatsapp ?? '',
@@ -55,6 +57,8 @@ const toProduct = (r: Row): Product => ({
   imageUrl: r.image_url ?? '',
   active: r.active,
   inStock: r.in_stock,
+  trackStock: !!r.track_stock,
+  stock: r.stock ?? 0,
   position: r.position,
   options: r.options ?? [],
 });
@@ -68,6 +72,8 @@ const fromProduct = (p: Product) => ({
   image_url: p.imageUrl,
   active: p.active,
   in_stock: p.inStock,
+  track_stock: !!p.trackStock,
+  stock: Math.max(0, Math.floor(p.stock ?? 0)),
   position: p.position,
   options: p.options,
 });
@@ -87,9 +93,12 @@ const toOrder = (r: Row): Order => ({
   notes: r.notes,
   items: r.items,
   subtotal: r.subtotal,
+  discount: r.discount ?? 0,
+  promotions: r.promotions ?? [],
   deliveryFee: r.delivery_fee,
   total: r.total,
   status: r.status,
+  priority: r.priority ?? 0,
   paid: r.paid,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
@@ -134,6 +143,8 @@ const toPlatform = (r: Row): PlatformSettings => ({
   contactEmail: r.contact_email ?? '',
   styles: { custom: r.style_presets?.custom ?? [], names: r.style_presets?.names ?? {} },
   mpEnabled: !!r.mp_enabled,
+  prepayDiscounts: r.prepay_discounts ?? { ...DEFAULT_PREPAY },
+  premiumTrialDays: r.premium_trial_days ?? 7,
 });
 
 function check<T>(res: { data: T | null; error: { message: string } | null }): T {
@@ -260,12 +271,31 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
       return sb.storage.from('images').getPublicUrl(path).data.publicUrl;
     },
     async listOrders(businessId, opts) {
-      let q = sb.from('orders').select('*').eq('business_id', businessId).order('created_at', { ascending: false }).limit(opts?.limit ?? 500);
-      if (opts?.from) q = q.gte('created_at', opts.from);
-      return check(await q).map(toOrder);
+      // Supabase devuelve como máximo 1000 filas por consulta: se pide por páginas.
+      const limit = opts?.limit ?? 500;
+      const out: Order[] = [];
+      for (let start = 0; start < limit; start += 1000) {
+        let q = sb
+          .from('orders')
+          .select('*')
+          .eq('business_id', businessId)
+          .order('created_at', { ascending: false })
+          .range(start, Math.min(limit, start + 1000) - 1);
+        if (opts?.from) q = q.gte('created_at', opts.from);
+        if (opts?.to) q = q.lt('created_at', opts.to);
+        const rows = check(await q).map(toOrder);
+        out.push(...rows);
+        if (rows.length < 1000) break;
+      }
+      return out;
     },
     async updateOrder(id, patch) {
-      return toOrder(check(await sb.from('orders').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).select('*').single()));
+      // Ordenar a mano no cuenta como "actualizado" (no cambia los tiempos del pedido).
+      const touch = patch.status !== undefined || patch.paid !== undefined ? { updated_at: new Date().toISOString() } : {};
+      return toOrder(check(await sb.from('orders').update({ ...patch, ...touch }).eq('id', id).select('*').single()));
+    },
+    async deleteOrder(id) {
+      check(await sb.from('orders').delete().eq('id', id));
     },
     subscribeOrders(businessId, onChange) {
       const ch = sb
@@ -410,7 +440,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
         check(
           await sb
             .from('platform_settings')
-            .update({ brand_name: s.brandName, setup_fee: s.setupFee, default_grace_days: s.defaultGraceDays, period_days: s.periodDays, admin_whatsapp: s.adminWhatsapp, transfer_alias: s.transferAlias, contact_email: s.contactEmail, style_presets: s.styles, mp_enabled: s.mpEnabled })
+            .update({ brand_name: s.brandName, setup_fee: s.setupFee, default_grace_days: s.defaultGraceDays, period_days: s.periodDays, admin_whatsapp: s.adminWhatsapp, transfer_alias: s.transferAlias, contact_email: s.contactEmail, style_presets: s.styles, mp_enabled: s.mpEnabled, prepay_discounts: s.prepayDiscounts, premium_trial_days: s.premiumTrialDays })
             .eq('id', 1)
             .select('*')
             .single(),

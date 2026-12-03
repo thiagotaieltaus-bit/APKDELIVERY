@@ -1,10 +1,12 @@
-import { ArrowRight, BarChart3, BellRing, Check, ChevronDown, Crown, Mail, Minus, Pencil, Smartphone, Truck } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, Crown, Gift, Mail, MessageCircle, Pencil, Smartphone, Sparkles, Store } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
+import { StoreMock, WhatsAppMock } from '../components/LandingMocks';
 import { DemoBanner, useAsync, useAuth } from '../components/ui';
-import { WhatsAppChat, WhatsAppIcon } from '../components/WhatsApp';
-import { FridayCompare, PremiumShowcase } from '../components/PremiumShowcase';
-import { money, waLink } from '../lib/domain';
+import { WhatsAppIcon } from '../components/WhatsApp';
+import { DEFAULT_PREPAY, money, prepayPrice, waLink } from '../lib/domain';
+import './landing.css';
 
 /** Tienda que se muestra como ejemplo: la primera de estas que exista y esté activa. */
 const DEMO_SLUGS = ['pizzeria-demo', 'la-pizzeria-demo', 'demo'];
@@ -20,34 +22,94 @@ async function findDemo(): Promise<string | null> {
   return null;
 }
 
-const BASIC = [
-  { img: '/landing/tienda.webp', icon: Smartphone, t: 'Tu tienda con tu marca', d: 'Tu logo, tus colores y tus productos con fotos. Un link para Instagram y un QR para el mostrador.', phone: true },
-  { img: '/landing/producto.webp', icon: Pencil, t: 'Pedidos armados, sin errores', d: 'Tamaños, extras, envío o retiro y medio de pago. El precio lo calcula el sistema.', phone: true },
-  { img: '/landing/productos.webp', icon: Pencil, t: 'Lo editás vos, al instante', d: 'Precios, fotos, “sin stock”, horarios y “cerrar por hoy”. Ves cómo queda mientras lo cambiás.' },
+interface Slide {
+  img: string;
+  t: string;
+  d: string;
+  pts: string[];
+}
+interface Module {
+  key: string;
+  label: string;
+  slides: Slide[];
+}
+
+const BASIC: Module[] = [
+  {
+    key: 'tienda',
+    label: 'Tu tienda',
+    slides: [
+      { img: 'tienda', t: 'Tu tienda online, con tu marca', d: 'Tu logo, tus colores y tus productos con foto. Se abre desde un link: nadie descarga nada.', pts: ['Botón de Instagram que lleva a tu perfil', 'Horario, envío y retiro a la vista', 'Funciona en cualquier celular'] },
+      { img: 'producto', t: 'Elegir es facilísimo', d: 'Tamaños, gustos y extras con su precio. El cliente arma su pedido sin preguntarte nada.', pts: ['Variantes obligatorias u opcionales', 'Aclaraciones por producto', '“Agotado” con un toque'] },
+    ],
+  },
+  {
+    key: 'pedidos',
+    label: 'Pedidos por WhatsApp',
+    slides: [
+      { img: 'carrito', t: 'El pedido sale completo y sin errores', d: 'Envío por zona, retiro, horario y medio de pago. El total lo calcula el sistema.', pts: ['Efectivo, transferencia, Mercado Pago o tarjeta', 'Monto mínimo y costo de envío por zona', 'Te llega a tu WhatsApp, listo para responder'] },
+    ],
+  },
+  {
+    key: 'panel',
+    label: 'Lo manejás vos',
+    slides: [
+      { img: 'panel-productos', t: 'Cambiás precios y productos en segundos', d: 'Desde tu celular: agregás productos con foto, cambiás precios, ordenás y ocultás. Se ve al instante.', pts: ['Sin depender de nadie', 'Fotos desde la galería del celular', 'Vista previa mientras editás'] },
+      { img: 'panel-inicio', t: 'Abrís y cerrás cuando quieras', d: 'Horarios por día, feriados con aviso y un botón para cerrar hoy o abrir fuera de horario.', pts: ['“Hoy cerramos por inventario” con motivo', 'Abrir un rato extra con un toque', 'Feriados cargados de antemano'] },
+      { img: 'compartir', t: 'Link y QR para compartir', d: 'Pegalo en tu bio de Instagram, mandalo por WhatsApp o imprimí el QR para el mostrador.', pts: ['QR listo para imprimir', 'Link corto con el nombre de tu negocio'] },
+    ],
+  },
 ];
-const PREMIUM = [
-  { img: '/landing/tablero.webp', icon: BellRing, t: 'Tablero de pedidos en vivo', d: 'Los pedidos entran con sonido. Los pasás de “Nuevo” a “Entregado” arrastrándolos.', wide: true },
-  { img: '/landing/aviso.webp', icon: WhatsAppIcon, t: 'Avisás al cliente en un toque', d: 'Al cambiar el estado se abre WhatsApp con el mensaje listo: “Tu pedido salió”.', wide: true },
-  { img: '/landing/seguimiento.webp', icon: Truck, t: 'Tu cliente sigue su pedido', d: 'Una página con el estado en vivo: aceptado, en preparación, en camino.', phone: true },
-  { img: '/landing/ventas.webp', icon: BarChart3, t: 'Ventas del día y más pedidos', d: 'Cuánto vendiste hoy, ticket promedio, productos más pedidos e historial.', wide: true },
+
+const PREMIUM: Module[] = [
+  {
+    key: 'tablero',
+    label: 'Tablero en vivo',
+    slides: [
+      { img: 'tablero', t: 'Todos los pedidos ordenados, en vivo', d: 'Cada pedido es una tarjeta con color según su estado: nuevo, aceptado, en preparación, en camino.', pts: ['Reloj y hora de entrada de cada pedido', 'Barra de demora: verde, amarilla, roja', 'Suena cuando entra uno nuevo', 'Los subís, bajás o borrás cuando quieras'] },
+    ],
+  },
+  {
+    key: 'cocina',
+    label: 'Cocina',
+    slides: [
+      { img: 'cocina', t: 'Qué hay que preparar, sumado', d: 'La cocina ve el total de cada producto de todos los pedidos abiertos: “7 Muzzarella, 3 docenas de empanadas”.', pts: ['Separado por gusto y tamaño', 'Con el número de pedido de cada uno', 'Cola de pedidos en orden de llegada'] },
+    ],
+  },
+  {
+    key: 'avisos',
+    label: 'Avisos por WhatsApp',
+    slides: [
+      { img: 'avisos', t: 'Le avisás al cliente en un toque', d: 'Mensajes listos: “recibimos tu pedido”, “salió”, “está listo para retirar”. Se abre WhatsApp con el texto escrito.', pts: ['Mensajes rápidos editables', 'Ticket del pedido para imprimir', 'Link de seguimiento incluido'] },
+      { img: 'seguimiento', t: 'Tu cliente sigue su pedido', d: 'Una página con el estado en vivo. Menos “¿falta mucho?” en el chat.', pts: ['Se actualiza sola', 'Con tu marca y tus colores'] },
+    ],
+  },
+  {
+    key: 'promos',
+    label: 'Promos y stock',
+    slides: [
+      { img: 'promos', t: 'Promociones que se aplican solas', d: '2x1, 3x2, segunda unidad al 50 %, descuento por producto o por pagar en efectivo.', pts: ['Por día de la semana y con fecha de fin', 'El cliente ve el ahorro en el carrito', 'El descuento llega detallado en el pedido'] },
+      { img: 'stock', t: 'Control de stock por unidades', d: 'Opcional: cargás cuántas unidades tenés y se descuentan con cada pedido. Al llegar a cero, “Agotado”.', pts: ['“¡Quedan 3!” en la tienda', 'Si cancelás, la unidad vuelve', 'Lo activás solo en los productos que querés'] },
+    ],
+  },
+  {
+    key: 'ventas',
+    label: 'Ventas y Excel',
+    slides: [
+      { img: 'ventas', t: 'Cuánto vendiste, día por día', d: 'Facturado, cobrado, ticket promedio, medios de pago y productos más pedidos. Hoy, la semana, el mes o las fechas que elijas.', pts: ['Excel con todo para tu contador', 'Ventas por día, pedido por pedido y por producto', 'Clientes y horarios con más ventas'] },
+    ],
+  },
 ];
-const COMPARE: [string, boolean, boolean][] = [
-  ['Tienda online con tu marca, fotos y variantes', true, true],
-  ['Pedidos armados directo a tu WhatsApp', true, true],
-  ['Panel para editar precios, fotos, stock y horarios', true, true],
-  ['Link y QR para Instagram y el mostrador', true, true],
-  ['Tablero de pedidos en tiempo real con sonido', false, true],
-  ['Avisos al cliente por WhatsApp con un toque', false, true],
-  ['Página de seguimiento para tu cliente', false, true],
-  ['Ventas del día, historial y más vendidos', false, true],
-];
+
 const FAQ: [string, string][] = [
+  ['¿Cuánto cuesta armar la tienda?', 'Nada. Te la armamos sin cargo con tu menú, tus fotos y tu marca. Solo pagás la mensualidad del plan.'],
+  ['¿Después la puedo manejar yo solo?', 'Sí. Desde tu celular cambiás precios, agregás productos con foto, ponés promociones y abrís o cerrás la tienda. No dependés de nadie.'],
   ['¿Necesito WhatsApp Business?', 'No. Funciona con el WhatsApp común o con Business. El pedido te llega como un mensaje normal, con todo escrito.'],
-  ['¿Cobran comisión por pedido?', 'No. Pagás solo la cuota mensual del plan, vendas lo que vendas.'],
-  ['¿Mis clientes tienen que descargar una app?', 'No. Entran a tu link desde el celular o la compu. Si quieren, la agregan a la pantalla de inicio como una app.'],
-  ['¿Puedo cambiar precios y fotos yo solo?', 'Sí, desde tu panel, en el celular o la compu. Los cambios se ven al instante en la tienda.'],
-  ['¿Qué pasa si me atraso con la cuota?', 'Tenés unos días de gracia y la tienda sigue andando. Si no se paga, se pausa sin borrar nada y vuelve sola cuando pagás.'],
-  ['¿Puedo pasar de Básico a Premium?', 'Sí, cuando quieras. Tus pedidos ya están guardados, así que con Premium ves el historial desde el primer día.'],
+  ['¿Cobran comisión por pedido?', 'No. Pagás solo la mensualidad, vendas lo que vendas.'],
+  ['¿Mis clientes tienen que descargar una app?', 'No. Entran a tu link desde el celular o la compu. Si quieren, la agregan a la pantalla de inicio.'],
+  ['¿Cómo es la prueba de Premium?', 'Si elegís el plan Básico, los primeros 7 días tenés todas las funciones Premium. Después seguís con el Básico, salvo que quieras quedarte con Premium.'],
+  ['¿Puedo pagar varios meses juntos?', 'Sí. Pagando 3, 6 o 12 meses juntos tenés descuento. Con Mercado Pago, transferencia o cualquier app.'],
+  ['¿Qué pasa si me atraso con el pago?', 'Tenés unos días de gracia y la tienda sigue andando. Si no se paga, se pausa sin borrar nada y vuelve sola cuando pagás.'],
 ];
 
 export default function Landing() {
@@ -58,271 +120,224 @@ export default function Landing() {
   const demo = data?.[2] ?? null;
   const brand = platform?.brandName || 'Geskko';
   const wa = platform?.adminWhatsapp;
+  const trialDays = platform?.premiumTrialDays ?? 7;
   const basic = plans.find((p) => p.code === 'basic');
   const premium = plans.find((p) => p.code === 'premium');
-  const goPlans = () => document.getElementById('planes')?.scrollIntoView({ behavior: 'smooth' });
+  const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+  const contact = (text: string) => (wa ? waLink(wa, text) : undefined);
 
   return (
-    <div className="landing">
+    <div className="lp">
       <DemoBanner />
-      <header className="land-nav">
-        <div className="land-wrap spread nowrap">
-          <Link to="/" className="row nowrap" style={{ color: 'inherit', fontWeight: 800, gap: 10, fontSize: '1.15rem' }}>
+      <header className="lp-nav">
+        <div className="lp-wrap lp-nav-in">
+          <Link to="/" className="lp-brand">
             <span className="brand-mark">{brand.slice(0, 1)}</span>
             {brand}
           </Link>
-          <div className="row nowrap">
-            <Link className="btn ghost hide-sm" to={session ? (session.role === 'superadmin' ? '/admin' : '/panel') : '/login'}>
-              {session ? 'Ir a mi panel' : 'Ingresar'}
-            </Link>
-            <button className="btn accent nav-plans" onClick={goPlans}>
-              <Crown className="i-pop" /> Ver planes
+          <nav>
+            <button type="button" className="lp-link hide-sm" onClick={() => go('basico')}>
+              Funciones
             </button>
-            {demo && (
-              <Link className="btn primary hide-sm" to={`/${demo}`}>
-                Ver tienda de ejemplo
-              </Link>
-            )}
-          </div>
+            <button type="button" className="lp-link hide-sm" onClick={() => go('planes')}>
+              Precios
+            </button>
+            <Link className="lp-link" to={session ? (session.role === 'superadmin' ? '/admin' : '/panel') : '/login'}>
+              {session ? 'Mi panel' : 'Ingresar'}
+            </Link>
+          </nav>
         </div>
       </header>
 
-      <section className="land-hero">
-        <div className="land-wrap land-hero-grid">
-          <div className="stack" style={{ gap: '1.1rem' }}>
-            <span className="wa-pill anim-in">
-              <WhatsAppIcon size={16} /> Conectado con tu WhatsApp
+      {/* ---------- Hero ---------- */}
+      <section className="lp-hero">
+        <div className="lp-wrap lp-hero-grid">
+          <div className="lp-hero-head">
+            <span className="lp-pill">
+              <WhatsAppIcon size={15} color="#25d366" /> Para pizzerías, rotiserías, almacenes y tiendas
             </span>
-            <h1 className="anim-in" style={{ '--i': 1 } as React.CSSProperties}>
-              Tu tienda online, <span className="grad-text">con tu marca</span>, y los pedidos llegan a tu WhatsApp.
+            <h1>
+              Gestioná tus pedidos <span className="lp-wa-word">por WhatsApp</span>.
             </h1>
-            <p className="muted anim-in" style={{ fontSize: '1.12rem', maxWidth: 540, '--i': 2 } as React.CSSProperties}>
-              Tus clientes eligen del menú o catálogo, arman el pedido y te llega listo por WhatsApp, con el total, la dirección y el medio de pago. Sin comisiones por pedido.
-            </p>
-            <div className="hero-ctas anim-in" style={{ '--i': 3 } as React.CSSProperties}>
-              {demo && (
-                <Link className="btn primary cta-xl" to={`/${demo}`}>
-                  <Smartphone className="i-pop" />
-                  <span>
-                    Ver tienda de ejemplo
-                    <small>Probala como si fueras un cliente</small>
-                  </span>
-                  <ArrowRight className="i-slide" />
-                </Link>
+          </div>
+          <div className="lp-hero-rest">
+            <p className="lp-lead">Tus clientes eligen en tu tienda online y el pedido te llega completo a tu WhatsApp: productos, total, dirección y forma de pago.</p>
+            <ul className="lp-checks">
+              <li>
+                <Check /> <span><b>Armado sin cargo:</b> solo pagás la mensualidad</span>
+              </li>
+              <li>
+                <Check /> <span><b>Lo manejás vos solo</b> desde el celular</span>
+              </li>
+              <li>
+                <Check /> <span>Sin comisiones por pedido</span>
+              </li>
+            </ul>
+            <div className="lp-ctas">
+              {wa && (
+                <a className="lp-btn wa" href={contact(`Hola, quiero mi tienda en ${brand}`)} target="_blank" rel="noreferrer">
+                  <WhatsAppIcon size={19} /> Quiero mi tienda
+                </a>
               )}
-              <button className="btn accent cta-lg" onClick={goPlans}>
-                <Crown className="i-pop" /> Ver planes y precios
-              </button>
-            </div>
-            <div className="row muted small anim-in" style={{ '--i': 4 } as React.CSSProperties}>
-              <Check size={16} color="var(--green)" /> Sin comisiones por pedido
-              <Check size={16} color="var(--green)" /> Sin descargar apps
-              <Check size={16} color="var(--green)" /> Lista en el día
+              {demo ? (
+                <Link className="lp-btn ghost" to={`/${demo}`}>
+                  Probar la tienda de ejemplo <ArrowRight size={17} />
+                </Link>
+              ) : (
+                <button type="button" className="lp-btn ghost" onClick={() => go('planes')}>
+                  Ver precios <ArrowRight size={17} />
+                </button>
+              )}
             </div>
           </div>
-          {demo && (
-            <Link to={`/${demo}`} className="land-phone anim-pop" title="Abrir la tienda de ejemplo">
-              <div className="phone-frame">
-                <iframe title="Tienda de ejemplo" src={`/${demo}`} loading="lazy" tabIndex={-1} />
-              </div>
-              <span className="phone-cta">
-                Tocá para abrirla <ArrowRight size={15} />
+
+          <div className="lp-hero-visual" aria-label="La tienda en el celular del cliente y el pedido que llega por WhatsApp">
+            <figure className="lp-ph a">
+              <StoreMock />
+              <figcaption>
+                <b>1</b> Tu cliente arma el pedido
+              </figcaption>
+            </figure>
+            <svg className="lp-arrow" viewBox="0 0 80 40" aria-hidden>
+              <path d="M4 30 C 26 4, 52 4, 72 22" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeDasharray="4 5" />
+              <path d="M64 24 L73 23 L70 14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <figure className="lp-ph b">
+              <WhatsAppMock />
+              <figcaption>
+                <b>2</b> Te llega así a tu WhatsApp
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- Cómo empezar ---------- */}
+      <section className="lp-wrap lp-steps">
+        <div className="lp-step">
+          <span className="lp-step-ic">
+            <MessageCircle />
+          </span>
+          <div>
+            <strong>1. Nos escribís</strong>
+            <p>Nos pasás tu menú o catálogo, tu logo y tus precios. Si no tenés fotos, te ayudamos.</p>
+          </div>
+        </div>
+        <div className="lp-step">
+          <span className="lp-step-ic">
+            <Store />
+          </span>
+          <div>
+            <strong>2. Te armamos la tienda gratis</strong>
+            <p>Con tu marca y tus colores, en el día. El armado no tiene costo.</p>
+          </div>
+        </div>
+        <div className="lp-step">
+          <span className="lp-step-ic">
+            <Pencil />
+          </span>
+          <div>
+            <strong>3. Recibís pedidos y la manejás vos</strong>
+            <p>Compartís el link y listo. Precios, productos y horarios los cambiás vos cuando quieras.</p>
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- Básico ---------- */}
+      <section id="basico" className="lp-section">
+        <div className="lp-wrap">
+          <div className="lp-sec-head">
+            <span className="lp-eyebrow">Plan Básico{basic ? ` · ${money(basic.priceMonthly)} por mes` : ''}</span>
+            <h2>Todo para vender por WhatsApp</h2>
+            <p>Tu tienda online, los pedidos ordenados en tu WhatsApp y un panel para manejarla vos solo.</p>
+          </div>
+          <Modules modules={BASIC} />
+        </div>
+      </section>
+
+      {/* ---------- Premium ---------- */}
+      <section id="premium" className="lp-section lp-premium">
+        <div className="lp-wrap">
+          <div className="lp-sec-head">
+            <span className="lp-eyebrow premium">
+              <Crown size={14} /> Plan Premium{premium ? ` · ${money(premium.priceMonthly)} por mes` : ''}
+            </span>
+            <h2>Atendé la hora pico sin perder un pedido</h2>
+            <p>Todo lo del Básico, más las herramientas para organizar la cocina, avisar a tus clientes y saber cuánto vendés.</p>
+          </div>
+          <Modules modules={PREMIUM} premium />
+          {trialDays > 0 && (
+            <div className="lp-trial">
+              <Gift />
+              <span>
+                <b>Probalo gratis:</b> con el plan Básico tenés los primeros {trialDays} días de Premium completo, sin pagar de más.
               </span>
-            </Link>
+            </div>
           )}
         </div>
       </section>
 
-      {/* Cómo funciona con WhatsApp */}
-      <section className="land-wrap land-section">
-        <div className="wa-section">
-          <div className="stack" style={{ gap: '1rem' }}>
-            <div className="wa-logo">
-              <WhatsAppIcon size={34} color="#fff" />
-            </div>
-            <h2 className="land-h2">Los pedidos te llegan a tu WhatsApp</h2>
-            <p className="muted" style={{ margin: 0, fontSize: '1.05rem' }}>
-              No tenés que aprender nada nuevo: seguís atendiendo por WhatsApp, pero cada pedido llega completo y ordenado.
-            </p>
-            <ol className="wa-steps">
-              <li>
-                <b>1</b>
-                <span>
-                  <strong>Tu cliente arma el pedido</strong> en tu tienda: productos, tamaños, extras, envío y forma de pago.
-                </span>
-              </li>
-              <li>
-                <b>2</b>
-                <span>
-                  <strong>Toca “Hacer pedido”</strong> y se abre su WhatsApp con todo escrito.
-                </span>
-              </li>
-              <li>
-                <b>3</b>
-                <span>
-                  <strong>Te llega a vos</strong> con el total calculado, la dirección y el número de pedido. Solo respondés.
-                </span>
-              </li>
-            </ol>
-            <p className="muted small" style={{ margin: 0 }}>
-              Funciona con WhatsApp común o Business. No hace falta ninguna app extra.
-            </p>
+      {/* ---------- Precios ---------- */}
+      <section id="planes" className="lp-section">
+        <div className="lp-wrap">
+          <div className="lp-sec-head">
+            <span className="lp-eyebrow">Precios</span>
+            <h2>Armado sin cargo. Solo pagás la mensualidad.</h2>
+            <p>Sin comisiones por pedido. Pagando varios meses juntos, ahorrás.</p>
           </div>
-          <WhatsAppChat />
+          {plans.length > 0 && <Pricing plans={plans} discounts={platform?.prepayDiscounts ?? DEFAULT_PREPAY} trialDays={trialDays} contact={contact} brand={brand} />}
         </div>
       </section>
 
-      {/* Qué lográs con cada plan */}
-      <section className="land-wrap land-section">
-        <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
-          <div className="eyebrow">Qué lográs</div>
-          <h2 className="land-h2">Con Básico ya vendés online</h2>
-          <p className="muted" style={{ maxWidth: 620, margin: '0 auto' }}>
-            Todo lo que necesitás para recibir pedidos ordenados por WhatsApp{basic ? `, por ${money(basic.priceMonthly)} al mes` : ''}.
-          </p>
-        </div>
-        <div className="feature-shots">
-          {BASIC.map((f, i) => (
-            <Shot key={f.t} {...f} i={i} />
-          ))}
-        </div>
-
-        <div className="premium-band">
-          <div style={{ textAlign: 'center', marginBottom: '1.8rem' }}>
-            <span className="badge premium" style={{ fontSize: '0.85rem', padding: '0.3rem 0.8rem' }}>
-              <Crown /> Premium
-            </span>
-            <h2 className="land-h2" style={{ marginTop: 10 }}>
-              Premium: dejá de perseguir pedidos en el chat
-            </h2>
-            <p className="muted" style={{ maxWidth: 640, margin: '0 auto' }}>
-              Todo lo del Básico, más las herramientas para atender la hora pico sin errores: tablero en vivo, avisos en un toque, seguimiento para tu cliente y ventas del día{premium ? `. ${money(premium.priceMonthly)} al mes` : ''}.
-            </p>
+      {/* ---------- Preguntas ---------- */}
+      <section className="lp-section">
+        <div className="lp-wrap lp-narrow">
+          <div className="lp-sec-head">
+            <span className="lp-eyebrow">Dudas</span>
+            <h2>Preguntas frecuentes</h2>
           </div>
-          <PremiumShowcase />
-          <FridayCompare />
-          <div className="feature-shots premium" style={{ marginTop: '1.5rem' }}>
-            {PREMIUM.filter((f) => /tablero|ventas/.test(f.img)).map((f, i) => (
-              <Shot key={f.t} {...f} i={i} />
+          <div className="lp-faq">
+            {FAQ.map(([q, a]) => (
+              <details key={q}>
+                <summary>
+                  {q} <ChevronDown />
+                </summary>
+                <p>{a}</p>
+              </details>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Planes */}
-      <section id="planes" className="land-wrap land-section">
-        <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
-          <div className="eyebrow">Planes</div>
-          <h2 className="land-h2">Elegí tu plan</h2>
-          <p className="muted">Sin comisiones por pedido. Cambiás de plan cuando quieras.</p>
-        </div>
-        <div className="plans-grid">
-          {plans.map((p, i) => (
-            <div key={p.code} className={`plan-card big anim-in ${p.code === 'premium' ? 'featured' : ''}`} style={{ '--i': i } as React.CSSProperties}>
-              {p.code === 'premium' && <span className="plan-ribbon">Más completo</span>}
-              <h3 className="row" style={{ margin: 0, fontSize: '1.3rem' }}>
-                {p.code === 'premium' && <Crown size={20} color="#7c3aed" />} {p.name}
-              </h3>
-              <div className="price">
-                {money(p.priceMonthly)}
-                <span>/mes</span>
-              </div>
-              <p className="muted" style={{ margin: 0 }}>
-                {p.description}
-              </p>
-              <ul>
-                {p.features.map((f) => (
-                  <li key={f}>
-                    <Check size={17} /> {f}
-                  </li>
-                ))}
-              </ul>
-              {wa && (
-                <a className={`btn lg block ${p.code === 'premium' ? 'primary' : ''}`} href={waLink(wa, `Hola, me interesa el plan ${p.name} de ${brand}`)} target="_blank" rel="noreferrer">
-                  <WhatsAppIcon size={18} /> Quiero el plan {p.name}
-                </a>
-              )}
-            </div>
-          ))}
-        </div>
-        {platform && platform.setupFee > 0 && (
-          <p className="muted small" style={{ textAlign: 'center', marginTop: 18 }}>
-            Instalación única (cargamos tu menú y armamos el diseño con tu marca): {money(platform.setupFee)}
-          </p>
-        )}
-
-        <div className="table-wrap compare" style={{ maxWidth: 860, margin: '2rem auto 0' }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Qué incluye</th>
-                <th className="c">{basic?.name ?? 'Básico'}</th>
-                <th className="c">{premium?.name ?? 'Premium'}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {COMPARE.map(([t, b, p]) => (
-                <tr key={t}>
-                  <td>{t}</td>
-                  <td className="c">{b ? <Check className="yes" /> : <Minus className="no" />}</td>
-                  <td className="c">{p ? <Check className="yes" /> : <Minus className="no" />}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* Preguntas frecuentes */}
-      <section className="land-wrap land-section" style={{ maxWidth: 860 }}>
-        <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
-          <div className="eyebrow">Dudas</div>
-          <h2 className="land-h2">Preguntas frecuentes</h2>
-        </div>
-        <div className="faq">
-          {FAQ.map(([q, a]) => (
-            <details key={q}>
-              <summary>
-                {q} <ChevronDown />
-              </summary>
-              <p>{a}</p>
-            </details>
-          ))}
-        </div>
-      </section>
-
-      <section className="land-wrap land-section">
-        <div className="final-cta">
-          <h2 className="land-h2" style={{ color: '#fff' }}>
-            ¿Lo probamos con tu negocio?
-          </h2>
-          <p style={{ color: 'rgb(255 255 255 / .85)', margin: 0 }}>Te armamos la tienda con tu marca y tu menú. Empezás a recibir pedidos en el día.</p>
-          <div className="row" style={{ justifyContent: 'center', marginTop: 8 }}>
+      <section className="lp-wrap">
+        <div className="lp-final">
+          <Sparkles />
+          <h2>¿Armamos tu tienda?</h2>
+          <p>Escribinos, te la dejamos lista sin cargo y empezás a recibir pedidos por WhatsApp.</p>
+          <div className="lp-ctas center">
             {wa && (
-              <a className="btn wa cta-lg" href={waLink(wa, `Hola, quiero mi tienda en ${brand}`)} target="_blank" rel="noreferrer">
-                <WhatsAppIcon size={20} /> Escribinos por WhatsApp
+              <a className="lp-btn wa" href={contact(`Hola, quiero mi tienda en ${brand}`)} target="_blank" rel="noreferrer">
+                <WhatsAppIcon size={19} /> Escribinos por WhatsApp
               </a>
             )}
             {demo && (
-              <Link className="btn cta-lg" to={`/${demo}`}>
-                <Smartphone /> Ver tienda de ejemplo
+              <Link className="lp-btn light" to={`/${demo}`}>
+                <Smartphone size={18} /> Ver tienda de ejemplo
               </Link>
             )}
           </div>
         </div>
       </section>
 
-      <footer className="land-foot">
-        <div className="land-wrap spread">
-          <span className="row nowrap" style={{ gap: 8, fontWeight: 700 }}>
-            <span className="brand-mark" style={{ width: 26, height: 26, borderRadius: 8, fontSize: 13 }}>
-              {brand.slice(0, 1)}
-            </span>
+      <footer className="lp-foot">
+        <div className="lp-wrap lp-foot-in">
+          <span className="lp-brand small">
+            <span className="brand-mark">{brand.slice(0, 1)}</span>
             {brand}
           </span>
-          <span className="row small">
+          <span className="lp-foot-links">
             {platform?.contactEmail && (
-              <a href={`mailto:${platform.contactEmail}`} className="row nowrap" style={{ gap: 4 }}>
+              <a href={`mailto:${platform.contactEmail}`}>
                 <Mail size={14} /> {platform.contactEmail}
               </a>
             )}
@@ -333,33 +348,155 @@ export default function Landing() {
         </div>
       </footer>
 
-      {demo && (
-        <div className="mobile-cta">
-          <Link className="btn primary lg block" to={`/${demo}`}>
-            <Smartphone /> Ver tienda de ejemplo
-          </Link>
+      {wa && (
+        <div className="lp-sticky">
+          <a className="lp-btn wa block" href={contact(`Hola, quiero mi tienda en ${brand}`)} target="_blank" rel="noreferrer">
+            <WhatsAppIcon size={19} /> Quiero mi tienda · armado sin cargo
+          </a>
         </div>
       )}
     </div>
   );
 }
 
-function Shot({ img, icon: Icon, t, d, phone, wide, i }: { img: string; icon: React.ComponentType<{ size?: number }>; t: string; d: string; phone?: boolean; wide?: boolean; i: number }) {
+/** Módulos con pestañas y un carrusel de capturas (se desliza con el dedo). */
+function Modules({ modules, premium }: { modules: Module[]; premium?: boolean }) {
+  const slides = modules.flatMap((m) => m.slides.map((s) => ({ ...s, mod: m.key })));
+  const track = useRef<HTMLDivElement>(null);
+  const [idx, setIdx] = useState(0);
+  const active = slides[idx]?.mod;
+
+  const goTo = (i: number) => {
+    const el = track.current?.children[Math.max(0, Math.min(slides.length - 1, i))] as HTMLElement | undefined;
+    if (el && track.current) track.current.scrollTo({ left: el.offsetLeft - track.current.offsetLeft, behavior: 'smooth' });
+  };
+  const onScroll = () => {
+    const t = track.current;
+    if (!t) return;
+    const kids = [...t.children] as HTMLElement[];
+    const x = t.scrollLeft + 8;
+    let i = 0;
+    kids.forEach((k, j) => {
+      if (k.offsetLeft - t.offsetLeft <= x) i = j;
+    });
+    if (t.scrollLeft + t.clientWidth >= t.scrollWidth - 4) i = kids.length - 1;
+    setIdx(i);
+  };
+
   return (
-    <figure className={`shot anim-in ${phone ? 'is-phone' : ''} ${wide ? 'is-wide' : ''}`} style={{ '--i': i } as React.CSSProperties}>
-      <div className="shot-img">
-        <img src={img} alt={t} loading="lazy" />
+    <div className={`lp-mods${premium ? ' premium' : ''}`}>
+      <div className="lp-tabs" role="tablist">
+        {modules.map((m) => (
+          <button key={m.key} type="button" role="tab" aria-selected={active === m.key} className={active === m.key ? 'on' : ''} onClick={() => goTo(slides.findIndex((s) => s.mod === m.key))}>
+            {m.label}
+          </button>
+        ))}
       </div>
-      <figcaption>
-        <span className="icon-tile sm tone-blue">
-          <Icon size={16} />
-        </span>
-        <span>
-          <strong>{t}</strong>
-          <span className="muted small">{d}</span>
-        </span>
-      </figcaption>
-    </figure>
+      <div className="lp-track" ref={track} onScroll={onScroll}>
+        {slides.map((s, i) => (
+          <article key={s.img} className="lp-slide" aria-roledescription="diapositiva" aria-label={`${i + 1} de ${slides.length}`}>
+            <div className="lp-shot">
+              <img src={`/landing/m/${s.img}.webp`} alt={s.t} loading="lazy" width={390} height={720} />
+            </div>
+            <div className="lp-slide-text">
+              <h3>{s.t}</h3>
+              <p>{s.d}</p>
+              <ul>
+                {s.pts.map((p) => (
+                  <li key={p}>
+                    <Check /> {p}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </article>
+        ))}
+      </div>
+      <div className="lp-car-nav">
+        <button type="button" aria-label="Anterior" onClick={() => goTo(idx - 1)} disabled={idx === 0}>
+          <ChevronLeft />
+        </button>
+        <div className="lp-dots">
+          {slides.map((s, i) => (
+            <button key={s.img} type="button" aria-label={`Ver ${s.t}`} className={i === idx ? 'on' : ''} onClick={() => goTo(i)} />
+          ))}
+        </div>
+        <button type="button" aria-label="Siguiente" onClick={() => goTo(idx + 1)} disabled={idx === slides.length - 1}>
+          <ChevronRight />
+        </button>
+      </div>
+    </div>
   );
 }
 
+const TERMS = [1, 3, 6, 12];
+
+function Pricing({ plans, discounts, trialDays, contact, brand }: { plans: { code: string; name: string; priceMonthly: number; description: string; features: string[] }[]; discounts: Record<string, number>; trialDays: number; contact: (t: string) => string | undefined; brand: string }) {
+  const [months, setMonths] = useState(1);
+  return (
+    <>
+      <div className="lp-terms" role="radiogroup" aria-label="Cantidad de meses">
+        {TERMS.map((m) => {
+          const pct = prepayPrice(100, m, discounts).percent;
+          return (
+            <button key={m} type="button" role="radio" aria-checked={months === m} className={months === m ? 'on' : ''} onClick={() => setMonths(m)}>
+              {m === 1 ? 'Mensual' : `${m} meses`}
+              {pct > 0 && <small>-{pct} %</small>}
+            </button>
+          );
+        })}
+      </div>
+      <div className="lp-plans">
+        {plans.map((p) => {
+          const q = prepayPrice(p.priceMonthly, months, discounts);
+          const isPremium = p.code === 'premium';
+          const href = contact(`Hola, quiero el plan ${p.name}${months > 1 ? ` pagando ${months} meses` : ''} de ${brand}`);
+          return (
+            <div key={p.code} className={`lp-plan${isPremium ? ' featured' : ''}`}>
+              {isPremium && <span className="lp-ribbon">El más completo</span>}
+              <h3>
+                {isPremium && <Crown size={18} />} {p.name}
+              </h3>
+              <div className="lp-price">
+                {money(Math.floor(q.total / months))}
+                <span>/mes</span>
+              </div>
+              <div className="lp-price-sub">
+                {months === 1 ? (
+                  'Pagás mes a mes'
+                ) : (
+                  <>
+                    {money(q.total)} cada {months} meses
+                    {q.percent > 0 && <b> · ahorrás {money(q.full - q.total)}</b>}
+                  </>
+                )}
+              </div>
+              <div className="lp-free">
+                <Gift size={15} /> Armado de la tienda sin cargo
+              </div>
+              {!isPremium && trialDays > 0 && (
+                <div className="lp-free violet">
+                  <Crown size={15} /> Incluye {trialDays} días de Premium gratis
+                </div>
+              )}
+              <p>{p.description}</p>
+              <ul>
+                {p.features.map((f) => (
+                  <li key={f}>
+                    <Check /> {f}
+                  </li>
+                ))}
+              </ul>
+              {href && (
+                <a className={`lp-btn block ${isPremium ? 'dark' : 'wa'}`} href={href} target="_blank" rel="noreferrer">
+                  <WhatsAppIcon size={18} /> Quiero el {p.name}
+                </a>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <p className="lp-fine">Precios en pesos argentinos. Pagás con Mercado Pago, transferencia o cualquier app. Cambiás de plan cuando quieras.</p>
+    </>
+  );
+}

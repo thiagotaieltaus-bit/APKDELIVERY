@@ -31,7 +31,7 @@ import { setupIssues } from '../../lib/checklist';
 import { Help } from '../../components/Help';
 import { Switch } from '../../components/ui';
 import { Button, EmptyState, Field, Modal, PageSkeleton, PlanBadge, Ring, StateBadge, Thumb, formatDate, formatDateLong, formatDateTime, useAsync, useToast } from '../../components/ui';
-import { accessState, diffDays, extendPaidUntil, money, parseCatalog, todayISO, waLink } from '../../lib/domain';
+import { accessState, addDays, diffDays, extendPaidUntil, money, parseCatalog, todayISO, waLink } from '../../lib/domain';
 import { TEMPLATES, getTemplate } from '../../lib/templates';
 import type { Business, MembershipMethod, PlanCode } from '../../lib/types';
 
@@ -273,6 +273,30 @@ function Membership({ b, setB }: { b: Business; setB: (b: Business) => void }) {
               />
             </Field>
           </div>
+          {b.plan === 'basic' && (
+            <div className="trial-admin">
+              <div>
+                <strong>Prueba de Premium</strong>
+                <div className="muted small">
+                  {b.premiumUntil && b.premiumUntil >= todayISO()
+                    ? `Activa hasta el ${formatDate(b.premiumUntil)} (${diffDays(b.premiumUntil, todayISO()) + 1} días). Después vuelve sola al Básico.`
+                    : b.premiumUntil
+                      ? `Terminó el ${formatDate(b.premiumUntil)}.`
+                      : 'No usó la prueba.'}
+                </div>
+              </div>
+              <div className="row">
+                <Button size="sm" onClick={() => run(() => api.adminUpdateBusiness(b.id, { premiumUntil: addDays(todayISO(), 6) }), 'Prueba Premium de 7 días activada')}>
+                  {b.premiumUntil && b.premiumUntil >= todayISO() ? 'Reiniciar 7 días' : 'Dar 7 días de Premium'}
+                </Button>
+                {b.premiumUntil && b.premiumUntil >= todayISO() && (
+                  <Button size="sm" variant="ghost" onClick={() => run(() => api.adminUpdateBusiness(b.id, { premiumUntil: addDays(todayISO(), -1) }), 'Prueba terminada')}>
+                    Terminar prueba
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
           <div className="divider" style={{ margin: '1rem 0' }} />
           <div className="row">
             {b.status !== 'active' && (

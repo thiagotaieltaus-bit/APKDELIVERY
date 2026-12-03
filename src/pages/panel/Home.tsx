@@ -5,7 +5,7 @@ import { Help } from '../../components/Help';
 import { PageHead } from '../../components/Layout';
 import { WithPreview } from '../../components/LivePreview';
 import { formatDate, useAsync, useToast } from '../../components/ui';
-import { DAY_NAMES, PAYMENT_LABEL, closureToday, diffDays, formatDayMonth, hoursSummary, isOpenNow, money, nextOpenLabel, todayISO, upcomingClosures } from '../../lib/domain';
+import { DAY_NAMES, PAYMENT_LABEL, closureToday, diffDays, formatDayMonth, hoursSummary, isOpenNow, openedToday, money, nextOpenLabel, todayISO, upcomingClosures } from '../../lib/domain';
 import { waReady } from '../../lib/checklist';
 import type { PaymentMethodKey } from '../../lib/types';
 import { CloseTodayButton } from './CloseToday';
@@ -86,7 +86,9 @@ export default function Home() {
               </div>
               <div className="muted small" style={{ marginTop: 4 }}>
                 {open
-                  ? 'Tus clientes pueden hacer pedidos.'
+                  ? openedToday(b.settings)
+                    ? 'Abriste fuera de tu horario: recibís pedidos hasta las 23:59 de hoy o hasta que la cierres.'
+                    : 'Tus clientes pueden hacer pedidos.'
                   : closure
                     ? `Hoy no atendés${closure.reason ? `: ${closure.reason}` : ''}.${next ? ` ${next}.` : ''}`
                     : `Fuera de horario.${next ? ` ${next}.` : ''}`}

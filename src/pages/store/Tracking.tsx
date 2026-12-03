@@ -111,6 +111,12 @@ export default function TrackingPage() {
                 <span className="tabular">{money(it.lineTotal)}</span>
               </div>
             ))}
+            {(o.promotions ?? []).map((x) => (
+              <div key={x.id} className="spread" style={{ color: '#15803d' }}>
+                <span>{x.name}</span>
+                <span className="tabular">−{money(x.amount)}</span>
+              </div>
+            ))}
             {o.deliveryFee > 0 && (
               <div className="spread">
                 <span>Envío</span>

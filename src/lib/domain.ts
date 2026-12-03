@@ -3,6 +3,7 @@
 
 import type {
   AccessState,
+  AppliedPromo,
   Business,
   BusinessSettings,
   Order,
@@ -11,6 +12,7 @@ import type {
   OrderStatus,
   PaymentMethodKey,
   Product,
+  Promotion,
 } from './types';
 
 export const TIMEZONE = 'America/Argentina/Buenos_Aires';
@@ -42,6 +44,26 @@ export function accessState(b: Pick<Business, 'status' | 'paidUntil' | 'graceDay
   if (diffDays(today, b.paidUntil) <= b.graceDays) return 'grace';
   return 'suspended';
 }
+
+/** Tiene las funciones Premium: por plan o porque está dentro de la prueba gratis. */
+export function hasPremium(b: Pick<Business, 'plan' | 'premiumUntil'>, today = todayISO()): boolean {
+  return b.plan === 'premium' || (!!b.premiumUntil && b.premiumUntil >= today);
+}
+
+/** Días que le quedan de prueba Premium (0 si no está en prueba). */
+export function trialDaysLeft(b: Pick<Business, 'plan' | 'premiumUntil'>, today = todayISO()): number {
+  if (b.plan === 'premium' || !b.premiumUntil || b.premiumUntil < today) return 0;
+  return diffDays(b.premiumUntil, today) + 1;
+}
+
+/** Precio de varios meses juntos con el descuento por pago adelantado. */
+export function prepayPrice(monthly: number, months: number, discounts: Record<string, number> | undefined): { total: number; percent: number; full: number } {
+  const percent = Math.max(0, Math.min(50, Number(discounts?.[String(months)] ?? 0) || 0));
+  const full = monthly * months;
+  return { total: Math.floor((full * (100 - percent)) / 100), percent, full };
+}
+
+export const DEFAULT_PREPAY: Record<string, number> = { '3': 5, '6': 10, '12': 15 };
 
 /** La tienda pública solo se muestra en estos estados. */
 export function storeVisible(state: AccessState): boolean {
@@ -138,7 +160,14 @@ export function upcomingClosures(settings: BusinessSettings, now: Date = new Dat
   return (settings.closures ?? []).filter((c) => c.date >= today).sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** Abrió "fuera de horario" hoy. */
+export function openedToday(settings: BusinessSettings, now: Date = new Date()): boolean {
+  return !!settings.openOn && settings.openOn === todayISO(now) && settings.closedOn !== settings.openOn;
+}
+
 export function isOpenNow(settings: BusinessSettings, now: Date = new Date()): boolean {
+  if (settings.closedOn === todayISO(now)) return false;
+  if (openedToday(settings, now)) return true;
   if (closureToday(settings, now)) return false;
   if (!settings.useHours) return true;
   const { weekday, minutes } = nowParts(now);
@@ -173,13 +202,143 @@ export class OrderError extends Error {}
 export interface PricedOrder {
   items: OrderItem[];
   subtotal: number;
+  discount: number;
+  promotions: AppliedPromo[];
   deliveryFee: number;
   total: number;
   zoneName: string;
 }
 
-/** Calcula el pedido con los precios guardados. Nunca confía en precios del navegador. */
-export function priceOrder(products: Product[], settings: BusinessSettings, input: OrderInput): PricedOrder {
+export const PROMO_KIND_LABEL: Record<Promotion['kind'], string> = {
+  percent: '% de descuento en productos',
+  nxm: 'Lleva N y paga M (2x1, 3x2)',
+  second: '2da unidad con descuento',
+  order: '% sobre todo el pedido',
+};
+
+/** Promoción vigente hoy (activa, día de la semana y fecha límite). */
+export function promoLive(p: Promotion, now: Date = new Date()): boolean {
+  if (!p.active) return false;
+  if (p.until && p.until < todayISO(now)) return false;
+  if (p.days?.length && !p.days.includes(nowParts(now).weekday)) return false;
+  if (p.kind === 'nxm' && !(p.buy >= 2 && p.pay >= 1 && p.pay < p.buy)) return false;
+  if (p.kind !== 'nxm' && !(p.percent > 0 && p.percent <= 100)) return false;
+  return true;
+}
+
+export function promoAppliesTo(p: Promotion, product: Pick<Product, 'id' | 'categoryId'>): boolean {
+  if (p.kind === 'order') return false;
+  const ids = p.productIds ?? [];
+  const cats = p.categoryIds ?? [];
+  if (!ids.length && !cats.length) return true;
+  return ids.includes(product.id) || (!!product.categoryId && cats.includes(product.categoryId));
+}
+
+/** Etiqueta corta para la tienda: "2x1", "-20 %", "2da al 50 %". */
+export function promoBadge(p: Promotion): string {
+  if (p.kind === 'nxm') return `${p.buy}x${p.pay}`;
+  if (p.kind === 'second') return p.percent === 100 ? '2da gratis' : `2da al ${100 - p.percent} %`;
+  return `-${p.percent} %`;
+}
+
+/** Descripción completa de la condición para el cliente. */
+export function promoText(p: Promotion): string {
+  const parts: string[] = [];
+  if (p.kind === 'order') {
+    parts.push(`${p.percent} % de descuento en tu pedido`);
+    if (p.minSubtotal > 0) parts.push(`comprando ${money(p.minSubtotal)} o más`);
+    if (p.payment) parts.push(`pagando con ${PAYMENT_LABEL[p.payment].toLowerCase()}`);
+  } else if (p.kind === 'nxm') parts.push(`Llevás ${p.buy} y pagás ${p.pay}`);
+  else if (p.kind === 'second') parts.push(p.percent === 100 ? 'La segunda unidad es gratis' : `La segunda unidad tiene ${p.percent} % de descuento`);
+  else parts.push(`${p.percent} % de descuento`);
+  if (p.days?.length && p.days.length < 7) parts.push(`los ${p.days.map((d) => DAY_NAMES[d].toLowerCase()).join(', ')}`);
+  if (p.until) parts.push(`hasta el ${formatDayMonth(p.until)}`);
+  return parts.join(' ');
+}
+
+/**
+ * Aplica las promociones. Cada producto recibe la mejor promo de producto que le corresponda;
+ * después se aplica la mejor promo de pedido sobre lo que queda. Siempre redondea hacia abajo.
+ * Igual que public.apply_promotions en SQL.
+ */
+export function applyPromotions(
+  items: OrderItem[],
+  products: Pick<Product, 'id' | 'categoryId'>[],
+  promos: Promotion[],
+  paymentMethod: PaymentMethodKey,
+  now: Date = new Date(),
+): { discount: number; promotions: AppliedPromo[] } {
+  const live = promos.filter((p) => promoLive(p, now));
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const applied = new Map<string, AppliedPromo>();
+  const add = (p: Promotion, amount: number) => {
+    const prev = applied.get(p.id);
+    if (prev) prev.amount += amount;
+    else applied.set(p.id, { id: p.id, name: p.name, amount });
+  };
+  let itemDiscount = 0;
+  const seen: string[] = [];
+  for (const it of items) if (!seen.includes(it.productId)) seen.push(it.productId);
+  for (const pid of seen) {
+    const product = byId.get(pid);
+    if (!product) continue;
+    const lines = items.filter((i) => i.productId === pid);
+    const units = lines.reduce((s, i) => s + i.quantity, 0);
+    const sum = lines.reduce((s, i) => s + i.lineTotal, 0);
+    const minUnit = Math.min(...lines.map((i) => i.unitPrice));
+    let best: Promotion | null = null;
+    let bestAmount = 0;
+    for (const p of live) {
+      if (!promoAppliesTo(p, product)) continue;
+      let d = 0;
+      if (p.kind === 'percent') d = Math.floor((sum * p.percent) / 100);
+      else if (p.kind === 'nxm') d = Math.floor(units / p.buy) * (p.buy - p.pay) * minUnit;
+      else if (p.kind === 'second') d = Math.floor((Math.floor(units / 2) * minUnit * p.percent) / 100);
+      if (d > bestAmount) {
+        best = p;
+        bestAmount = d;
+      }
+    }
+    if (best && bestAmount > 0) {
+      itemDiscount += bestAmount;
+      add(best, bestAmount);
+    }
+  }
+  const subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
+  const base = subtotal - itemDiscount;
+  let best: Promotion | null = null;
+  let bestAmount = 0;
+  for (const p of live) {
+    if (p.kind !== 'order') continue;
+    if (base < (p.minSubtotal || 0)) continue;
+    if (p.payment && p.payment !== paymentMethod) continue;
+    const d = Math.floor((base * p.percent) / 100);
+    if (d > bestAmount) {
+      best = p;
+      bestAmount = d;
+    }
+  }
+  if (best && bestAmount > 0) add(best, bestAmount);
+  const discount = Math.min(subtotal, itemDiscount + bestAmount);
+  return { discount, promotions: [...applied.values()] };
+}
+
+/** Unidades disponibles de un producto con control de stock (null = sin control). */
+export function stockLeft(p: Pick<Product, 'trackStock' | 'stock'>, premium: boolean): number | null {
+  return premium && p.trackStock ? Math.max(0, Math.floor(p.stock ?? 0)) : null;
+}
+
+/** Disponible para pedir: activo, con stock (y con unidades si lleva control). */
+export function available(p: Pick<Product, 'inStock' | 'trackStock' | 'stock'>, premium: boolean): boolean {
+  const left = stockLeft(p, premium);
+  return p.inStock && (left === null || left > 0);
+}
+
+/**
+ * Calcula el pedido con los precios guardados. Nunca confía en precios del navegador.
+ * Con Premium (o en la prueba) aplica promociones y control de stock.
+ */
+export function priceOrder(products: Product[], settings: BusinessSettings, input: OrderInput, premium = false, now: Date = new Date()): PricedOrder {
   if (!input.items.length) throw new OrderError('El carrito está vacío.');
   if (input.items.length > 100) throw new OrderError('Demasiados productos en un pedido.');
   const byId = new Map(products.map((p) => [p.id, p]));
@@ -187,9 +346,14 @@ export function priceOrder(products: Product[], settings: BusinessSettings, inpu
   for (const it of input.items) {
     const p = byId.get(it.productId);
     if (!p || !p.active) throw new OrderError('Un producto del carrito ya no está disponible.');
-    if (!p.inStock) throw new OrderError(`"${p.name}" está sin stock.`);
+    if (!available(p, premium)) throw new OrderError(`"${p.name}" está sin stock.`);
     const qty = Math.floor(it.quantity);
     if (!(qty >= 1 && qty <= 99)) throw new OrderError('Cantidad inválida.');
+    const left = stockLeft(p, premium);
+    if (left !== null) {
+      const already = items.filter((x) => x.productId === p.id).reduce((s, x) => s + x.quantity, 0);
+      if (already + qty > left) throw new OrderError(`Quedan ${left} de "${p.name}". Cambiá la cantidad.`);
+    }
     const chosen: OrderItem['choices'] = [];
     for (const g of p.options) {
       const picked = g.choices.filter((c) => it.choices.includes(c.id));
@@ -209,9 +373,11 @@ export function priceOrder(products: Product[], settings: BusinessSettings, inpu
       choices: chosen,
       lineTotal: unitPrice * qty,
       note: (it.note ?? '').slice(0, 200),
+      ...(left !== null ? { stocked: true } : {}),
     });
   }
   const subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
+  const promo = premium ? applyPromotions(items, products, settings.promotions ?? [], input.paymentMethod, now) : { discount: 0, promotions: [] };
   let deliveryFee = 0;
   let zoneName = '';
   if (input.fulfillment === 'delivery') {
@@ -228,7 +394,7 @@ export function priceOrder(products: Product[], settings: BusinessSettings, inpu
   } else if (!settings.delivery.pickup) {
     throw new OrderError('Este comercio no tiene retiro en el local.');
   }
-  return { items, subtotal, deliveryFee, total: subtotal + deliveryFee, zoneName };
+  return { items, subtotal, discount: promo.discount, promotions: promo.promotions, deliveryFee, total: subtotal - promo.discount + deliveryFee, zoneName };
 }
 
 /** Validación de datos del cliente (la misma corre en el servidor). */
@@ -243,6 +409,20 @@ export function validateCustomer(settings: BusinessSettings, input: OrderInput):
 
 export function money(n: number): string {
   return new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n);
+}
+
+/** Link de Instagram a partir de "@usuario", "usuario" o el link completo. '' si no es válido. */
+export function instagramUrl(v: string): string {
+  const t = v.trim();
+  if (!t) return '';
+  const m = t.match(/instagram\.com\/([A-Za-z0-9._]+)/i);
+  const user = m ? m[1] : t.replace(/^@/, '');
+  return /^[A-Za-z0-9._]{1,30}$/.test(user) ? `https://instagram.com/${user}` : '';
+}
+
+export function instagramUser(v: string): string {
+  const u = instagramUrl(v);
+  return u ? u.split('/').pop()! : '';
 }
 
 export function waLink(phone: string, text: string): string {
@@ -266,6 +446,7 @@ export function orderWhatsAppText(business: Business, order: Order, premium: boo
   }
   lines.push('');
   lines.push(`Subtotal: ${money(order.subtotal)}`);
+  for (const p of order.promotions ?? []) lines.push(`Promo ${p.name}: -${money(p.amount)}`);
   if (order.fulfillment === 'delivery') lines.push(`Envío${order.zoneName ? ` (${order.zoneName})` : ''}: ${order.deliveryFee ? money(order.deliveryFee) : 'sin cargo'}`);
   lines.push(`*Total: ${money(order.total)}*`);
   lines.push('');

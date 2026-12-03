@@ -1266,3 +1266,143 @@ button.store-chip:hover {
 .store.hero-centered .store-card > .grow {
   width: 100%;
 }
+
+/* ---------------- Promociones, stock e Instagram ---------------- */
+.promo-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 14px 0 0;
+  padding-bottom: 2px;
+  scroll-snap-type: x mandatory;
+}
+.promo-strip::-webkit-scrollbar {
+  display: none;
+}
+.promo-pill {
+  flex: 0 0 auto;
+  max-width: 300px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  scroll-snap-align: start;
+  background: var(--surface);
+  border: 1px dashed color-mix(in srgb, #dc2626 45%, var(--border));
+  border-radius: var(--r-sm);
+  padding: 8px 12px 8px 8px;
+  font-family: var(--font);
+}
+.promo-pill .pb {
+  flex: none;
+  background: #dc2626;
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.82rem;
+  border-radius: 8px;
+  padding: 6px 8px;
+  white-space: nowrap;
+}
+.promo-pill strong {
+  display: block;
+  font-size: 0.86rem;
+  line-height: 1.2;
+}
+.promo-pill small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.25;
+}
+.promo-tag {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  background: #dc2626;
+  color: #fff;
+  font: 800 0.74rem/1 var(--font);
+  padding: 5px 7px;
+  border-radius: 7px;
+  box-shadow: 0 2px 6px -2px rgb(0 0 0 / 0.35);
+  z-index: 1;
+}
+.promo-tag.inline {
+  position: static;
+  box-shadow: none;
+  font-size: 0.68rem;
+  padding: 3px 6px;
+}
+.p-price s,
+.m-line .p-price s {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.8em;
+  margin-right: 4px;
+}
+.p-left {
+  color: #b45309;
+  font: 600 0.76rem var(--font);
+  margin-top: 2px;
+}
+.sheet-promo {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  background: #fef2f2;
+  color: #991b1b;
+  border-radius: var(--r-sm);
+  padding: 8px 10px;
+  font: 0.85rem/1.35 var(--font);
+  margin: 0 0 12px;
+}
+.sheet-promo svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  margin-top: 2px;
+}
+.totals .promo-line {
+  display: flex;
+  justify-content: space-between;
+  color: #15803d;
+  font-weight: 600;
+}
+.totals .promo-line span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.totals .promo-line svg {
+  width: 14px;
+  height: 14px;
+}
+.cart-bar .total s {
+  opacity: 0.7;
+  font-weight: 500;
+  font-size: 0.85em;
+  margin-right: 6px;
+}
+.ig-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  color: #fff;
+  background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%);
+  box-shadow: 0 3px 10px -3px rgb(214 36 159 / 0.6);
+  transition: transform 0.15s;
+}
+.ig-btn:hover {
+  transform: scale(1.06);
+}
+.ig-btn svg {
+  width: 19px;
+  height: 19px;
+}
+.store-chip.ig {
+  color: #be185d;
+  border-color: #fbcfe8;
+  background: #fdf2f8;
+}

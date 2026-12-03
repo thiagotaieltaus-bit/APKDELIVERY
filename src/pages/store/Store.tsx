@@ -15,6 +15,7 @@ import {
   Plus,
   Search,
   ShoppingBag,
+  Tag,
   Store as StoreIcon,
   Trash2,
   Wallet,
@@ -29,6 +30,15 @@ import { Button, Field, Modal, useAsync } from '../../components/ui';
 import {
   DAY_NAMES,
   PAYMENT_HINT,
+  applyPromotions,
+  available,
+  instagramUrl,
+  instagramUser,
+  promoAppliesTo,
+  promoBadge,
+  promoLive,
+  promoText,
+  stockLeft,
   PAYMENT_LABEL,
   hoursSummary,
   closureToday,
@@ -44,7 +54,7 @@ import {
   validateCustomer,
   waLink,
 } from '../../lib/domain';
-import type { Business, Category, Order, OrderInput, PaymentMethodKey, Product, PublicStore } from '../../lib/types';
+import type { Business, Category, Order, OrderInput, OrderItem, PaymentMethodKey, Product, Promotion, PublicStore } from '../../lib/types';
 
 /** Cambios sin guardar que manda el panel para la vista previa en vivo. */
 export interface PreviewPatch {
@@ -62,6 +72,28 @@ interface CartLine {
   quantity: number;
   choices: string[];
   note: string;
+}
+
+/** Promos de producto vigentes (Premium) y la que se muestra en cada producto. */
+function livePromos(store: PublicStore): Promotion[] {
+  return store.premium ? (store.business.settings.promotions ?? []).filter((x) => promoLive(x)) : [];
+}
+function productPromo(promos: Promotion[], p: Product): Promotion | null {
+  return promos.find((x) => promoAppliesTo(x, p)) ?? null;
+}
+/** Líneas del carrito como ítems de pedido (mismo precio que calcula priceOrder). */
+function cartItems(cart: CartLine[], byId: Map<string, Product>): OrderItem[] {
+  return cart.flatMap((l) => {
+    const p = byId.get(l.productId);
+    if (!p) return [];
+    const unit = linePrice(p, { choices: l.choices, quantity: 1 });
+    return [{ productId: p.id, name: p.name, quantity: l.quantity, unitPrice: unit, choices: [], lineTotal: unit * l.quantity, note: '' }];
+  });
+}
+
+/** Precio con la promo de porcentaje aplicada (para tachar el precio original). */
+function promoPrice(promo: Promotion | null, price: number): number | null {
+  return promo?.kind === 'percent' ? price - Math.floor((price * promo.percent) / 100) : null;
 }
 
 const PAY_ICON: Record<PaymentMethodKey, typeof Banknote> = { cash: Banknote, transfer: Landmark, mercadopago: Wallet, card: CreditCard };
@@ -217,13 +249,20 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
   const isOpen = isOpenNow(b.settings) && ready;
   const closure = closureToday(b.settings);
   const nextOpen = isOpen ? null : nextOpenLabel(b.settings);
+  const premium = store.premium;
+  const promos = useMemo(() => livePromos(store), [store]);
+  const avail = (p: Product) => available(p, premium);
+  const igUrl = instagramUrl(b.instagram);
 
   useEffect(() => writeJson(cartKey, cart), [cart, cartKey]);
 
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   useEffect(() => {
-    setCart((c) => c.filter((l) => byId.get(l.productId)?.inStock));
-  }, [byId]);
+    setCart((c) => c.filter((l) => {
+      const p = byId.get(l.productId);
+      return p && available(p, store.premium);
+    }));
+  }, [byId, store.premium]);
 
   const sections = useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -270,6 +309,7 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
   }, [cart]);
   const count = cart.reduce((s, l) => s + l.quantity, 0);
   const subtotal = cart.reduce((s, l) => s + linePrice(byId.get(l.productId), l), 0);
+  const cartDiscount = premium ? applyPromotions(cartItems(cart, byId), products, promos.filter((x) => x.kind !== 'order'), 'cash').discount : 0;
 
   if (done)
     return (
@@ -306,6 +346,11 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
           <div className="grow">
             <div className="spread" style={{ alignItems: 'flex-start' }}>
               <h1 className="grow">{b.name}</h1>
+              {igUrl && (
+                <a className="ig-btn" href={igUrl} target="_blank" rel="noreferrer" aria-label={`Instagram de ${b.name}`} title={`@${instagramUser(b.instagram)} en Instagram`}>
+                  <Instagram />
+                </a>
+              )}
               <span className={`status-pill ${isOpen ? 'open' : 'closed'}`}>
                 <span className="dot" /> {isOpen ? 'Abierto' : 'Cerrado'}
               </span>
@@ -336,9 +381,9 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
                   <MapPin /> {b.address}
                 </span>
               )}
-              {b.instagram && (
-                <a className="store-chip" href={`https://instagram.com/${b.instagram.replace('@', '')}`} target="_blank" rel="noreferrer">
-                  <Instagram /> @{b.instagram.replace('@', '')}
+              {igUrl && (
+                <a className="store-chip ig" href={igUrl} target="_blank" rel="noreferrer">
+                  <Instagram /> @{instagramUser(b.instagram)}
                 </a>
               )}
             </div>
@@ -363,6 +408,20 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
                 </>
               )}
             </span>
+          </div>
+        )}
+
+        {promos.length > 0 && (
+          <div className="promo-strip" aria-label="Promociones">
+            {promos.map((x) => (
+              <div key={x.id} className="promo-pill">
+                <span className="pb">{x.kind === 'order' ? `${x.percent} %` : promoBadge(x)}</span>
+                <span>
+                  <strong>{x.name}</strong>
+                  <small>{promoText(x)}</small>
+                </span>
+              </div>
+            ))}
           </div>
         )}
 
@@ -410,18 +469,34 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
                 {s.items.map((p) => {
                   const inCart = qtyByProduct.get(p.id) ?? 0;
                   const from = p.options.some((g) => g.choices.some((c) => c.price !== 0));
+                  const ok = avail(p);
+                  const promo = productPromo(promos, p);
+                  const left = stockLeft(p, premium);
+                  const base = p.price + minDelta(p);
+                  const off = promoPrice(promo, base);
                   return (
-                    <button key={p.id} className="m-item" onClick={() => setOpen(p)} disabled={!p.inStock}>
+                    <button key={p.id} className="m-item" onClick={() => setOpen(p)} disabled={!ok}>
                       <div className="grow">
                         <div className="m-line">
                           <span className="p-name">{p.name}</span>
+                          {promo && ok && <span className="promo-tag inline">{promoBadge(promo)}</span>}
                           {inCart > 0 && <span className="badge info">{inCart}</span>}
                           <span className="dots" />
-                          <span className="p-price">{p.inStock ? `${from ? 'desde ' : ''}${money(p.price + minDelta(p))}` : 'Sin stock'}</span>
+                          <span className="p-price">
+                            {ok ? (
+                              <>
+                                {from ? 'desde ' : ''}
+                                {off !== null && <s>{money(base)}</s>} {money(off ?? base)}
+                              </>
+                            ) : (
+                              'Agotado'
+                            )}
+                          </span>
                         </div>
                         {p.description && <div className="p-desc">{p.description}</div>}
+                        {ok && left !== null && left <= 5 && <div className="p-left">¡Quedan {left}!</div>}
                       </div>
-                      {p.inStock && (
+                      {ok && (
                         <span className="p-add" aria-hidden>
                           <Plus />
                         </span>
@@ -435,22 +510,30 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
               {s.items.map((p, i) => {
                 const inCart = qtyByProduct.get(p.id) ?? 0;
                 const from = p.options.some((g) => g.choices.some((c) => c.price !== 0));
+                const ok = avail(p);
+                const promo = productPromo(promos, p);
+                const left = stockLeft(p, premium);
+                const base = p.price + minDelta(p);
+                const off = promoPrice(promo, base);
                 return (
-                  <button key={p.id} className="p-card" style={{ '--i': Math.min(i, 8) } as React.CSSProperties} onClick={() => setOpen(p)} disabled={!p.inStock}>
+                  <button key={p.id} className="p-card" style={{ '--i': Math.min(i, 8) } as React.CSSProperties} onClick={() => setOpen(p)} disabled={!ok}>
                     <div className="p-img">
                       {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" /> : <div className="ph">{p.name.slice(0, 1)}</div>}
                       {inCart > 0 && <span className="in-cart">{inCart} en tu pedido</span>}
-                      {!p.inStock && <span className="badge bad soldout">Sin stock</span>}
+                      {promo && ok && <span className="promo-tag">{promoBadge(promo)}</span>}
+                      {!ok && <span className="badge bad soldout">{p.inStock ? 'Agotado' : 'Sin stock'}</span>}
                     </div>
                     <div className="p-body">
                       <div className="p-name">{p.name}</div>
                       {p.description && <div className="p-desc">{p.description}</div>}
+                      {ok && left !== null && left <= 5 && <div className="p-left">¡Quedan {left}!</div>}
                       <div className="p-foot">
                         <div className="p-price">
                           {from && <small>desde</small>}
-                          {money(p.price + minDelta(p))}
+                          {off !== null && <s>{money(base)}</s>}
+                          {money(off ?? base)}
                         </div>
-                        {p.inStock && (
+                        {ok && (
                           <span className="p-add" aria-hidden>
                             <Plus />
                           </span>
@@ -477,7 +560,10 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
               <b>{count}</b>
             </span>
             <span>Ver mi pedido</span>
-            <span className="total">{money(subtotal)}</span>
+            <span className="total">
+              {cartDiscount > 0 && <s>{money(subtotal)}</s>}
+              {money(subtotal - cartDiscount)}
+            </span>
           </button>
         </div>
       )}
@@ -485,6 +571,9 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
       {open && (
         <ProductSheet
           product={open}
+          promo={productPromo(promos, open)}
+          left={stockLeft(open, premium)}
+          inCart={qtyByProduct.get(open.id) ?? 0}
           canAdd={isOpen}
           closedLabel={ready ? nextOpen : "Todavía no recibe pedidos"}
           onClose={() => setOpen(null)}
@@ -555,7 +644,26 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
   );
 }
 
-function ProductSheet({ product: p, canAdd, closedLabel, onClose, onAdd }: { product: Product; canAdd: boolean; closedLabel: string | null; onClose: () => void; onAdd: (l: CartLine) => void }) {
+function ProductSheet({
+  product: p,
+  promo,
+  left,
+  inCart,
+  canAdd,
+  closedLabel,
+  onClose,
+  onAdd,
+}: {
+  product: Product;
+  promo: Promotion | null;
+  left: number | null;
+  inCart: number;
+  canAdd: boolean;
+  closedLabel: string | null;
+  onClose: () => void;
+  onAdd: (l: CartLine) => void;
+}) {
+  const maxQty = left === null ? 99 : Math.max(0, left - inCart);
   const [choices, setChoices] = useState<string[]>(() => p.options.filter((g) => g.type === 'single' && g.required && g.choices[0]).map((g) => g.choices[0].id));
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
@@ -583,12 +691,14 @@ function ProductSheet({ product: p, canAdd, closedLabel, onClose, onAdd }: { pro
               <Minus />
             </button>
             <span>{qty}</span>
-            <button onClick={() => setQty((x) => Math.min(99, x + 1))} aria-label="Más">
+            <button onClick={() => setQty((x) => Math.min(maxQty, x + 1))} disabled={qty >= maxQty} aria-label="Más">
               <Plus />
             </button>
           </div>
-          <Button variant="primary" size="lg" className="grow" disabled={!canAdd} onClick={add}>
-            {canAdd ? (
+          <Button variant="primary" size="lg" className="grow" disabled={!canAdd || maxQty < 1} onClick={add}>
+            {maxQty < 1 ? (
+              'Ya tenés todas las unidades'
+            ) : canAdd ? (
               <>
                 <span>Agregar</span>
                 <span className="tabular" style={{ marginLeft: 'auto' }}>
@@ -605,8 +715,20 @@ function ProductSheet({ product: p, canAdd, closedLabel, onClose, onAdd }: { pro
       <div className="sheet-img">{p.imageUrl ? <img src={p.imageUrl} alt="" /> : null}</div>
       {p.description && <p className="muted">{p.description}</p>}
       <p className="strong tabular" style={{ fontSize: '1.15rem' }}>
-        {money(p.price)}
+        {promo?.kind === 'percent' ? (
+          <>
+            <s className="muted" style={{ fontWeight: 500 }}>{money(p.price)}</s> {money(p.price - Math.floor((p.price * promo.percent) / 100))}
+          </>
+        ) : (
+          money(p.price)
+        )}
       </p>
+      {promo && (
+        <div className="sheet-promo">
+          <Tag /> <strong>{promo.name}:</strong> {promoText(promo)}. Se descuenta solo en el pedido.
+        </div>
+      )}
+      {left !== null && left <= 10 && <p className="p-left" style={{ margin: '0 0 10px' }}>Quedan {left} unidades{inCart ? ` (ya tenés ${inCart} en tu pedido)` : ''}.</p>}
       {p.options.filter((g) => g.choices.some((c) => c.name.trim())).map((g) => {
         const picked = g.choices.filter((c) => choices.includes(c.id)).length;
         const ok = g.required ? picked > 0 : true;
@@ -711,11 +833,15 @@ function CheckoutSheet({
   let preview: ReturnType<typeof priceOrder> | null = null;
   let previewErr = '';
   try {
-    preview = priceOrder(products, s, input);
+    preview = priceOrder(products, s, input, store.premium);
   } catch (e) {
     previewErr = (e as Error).message;
   }
   const subtotal = cart.reduce((sum, l) => sum + linePrice(byId.get(l.productId), l), 0);
+  const promos = livePromos(store);
+  // En el paso del carrito todavía no sabemos el medio de pago: se muestran solo las promos de producto.
+  const cartPromo = promos.length ? applyPromotions(cartItems(cart, byId), products, promos.filter((x) => x.kind !== 'order'), form.paymentMethod) : { discount: 0, promotions: [] };
+  const orderPromos = promos.filter((x) => x.kind === 'order');
 
   useEffect(() => {
     if (cart.length === 0) onClose();
@@ -730,7 +856,7 @@ function CheckoutSheet({
     setErr('');
     try {
       validateCustomer(s, input);
-      priceOrder(products, s, input);
+      priceOrder(products, s, input, store.premium);
     } catch (e) {
       return fail((e as Error).message);
     }
@@ -757,7 +883,7 @@ function CheckoutSheet({
           <Button variant="primary" size="lg" block onClick={() => setStep('data')} disabled={!isOpen}>
             {isOpen ? (
               <>
-                Continuar <span className="tabular" style={{ marginLeft: 'auto' }}>{money(subtotal)}</span>
+                Continuar <span className="tabular" style={{ marginLeft: 'auto' }}>{money(subtotal - cartPromo.discount)}</span>
               </>
             ) : (
               'Cerrado ahora'
@@ -826,11 +952,27 @@ function CheckoutSheet({
             );
           })}
           <div className="totals" style={{ marginTop: 12 }}>
+            {cartPromo.promotions.map((x) => (
+              <div key={x.id} className="promo-line">
+                <span>
+                  <Tag /> {x.name}
+                </span>
+                <span>−{money(x.amount)}</span>
+              </div>
+            ))}
             <div className="big" style={{ border: 'none', margin: 0, padding: 0 }}>
               <span>Subtotal</span>
-              <span>{money(subtotal)}</span>
+              <span>
+                {cartPromo.discount > 0 && <s className="muted" style={{ fontWeight: 500, marginRight: 6 }}>{money(subtotal)}</s>}
+                {money(subtotal - cartPromo.discount)}
+              </span>
             </div>
           </div>
+          {orderPromos.map((x) => (
+            <p key={x.id} className="sheet-promo" style={{ marginTop: 10 }}>
+              <Tag /> <strong>{x.name}:</strong> {promoText(x)}. Se aplica en el paso siguiente.
+            </p>
+          ))}
           {s.delivery.enabled && s.delivery.minOrder > 0 && subtotal < s.delivery.minOrder && (
             <p className="muted small" style={{ marginTop: 8 }}>
               El pedido mínimo para envío es {money(s.delivery.minOrder)}.{s.delivery.pickup ? ' Para retirar no hay mínimo.' : ''}
@@ -955,6 +1097,14 @@ function CheckoutSheet({
               <span className="muted">Subtotal</span>
               <span>{money(preview?.subtotal ?? subtotal)}</span>
             </div>
+            {preview?.promotions.map((x) => (
+              <div key={x.id} className="promo-line">
+                <span>
+                  <Tag /> {x.name}
+                </span>
+                <span>−{money(x.amount)}</span>
+              </div>
+            ))}
             {form.fulfillment === 'delivery' && (
               <div>
                 <span className="muted">Envío</span>
@@ -1011,6 +1161,12 @@ function Done({ business: b, order, premium, onBack }: { business: Business; ord
                 {it.quantity} × {it.name}
               </span>
               <span className="tabular">{money(it.lineTotal)}</span>
+            </div>
+          ))}
+          {(order.promotions ?? []).map((x) => (
+            <div key={x.id} className="spread small" style={{ color: '#15803d' }}>
+              <span>{x.name}</span>
+              <span className="tabular">−{money(x.amount)}</span>
             </div>
           ))}
           {order.deliveryFee > 0 && (

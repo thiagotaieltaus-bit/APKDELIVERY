@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, FolderTree, Package, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Boxes, FolderTree, Lock, Package, Plus, Search, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { api } from '../../api';
 import { PageHead } from '../../components/Layout';
@@ -11,7 +11,7 @@ import type { Category, OptionGroup, Product } from '../../lib/types';
 import { usePanel } from './Panel';
 
 export default function Products() {
-  const { business: b } = usePanel();
+  const { business: b, premium } = usePanel();
   const toast = useToast();
   const cats = useAsync(() => api.listCategories(b.id), [b.id]);
   const prods = useAsync(() => api.listProducts(b.id), [b.id]);
@@ -54,8 +54,8 @@ export default function Products() {
   return (
     <>
       <PageHead
-        title="Productos"
-        sub={`${prods.data.length} productos en ${categories.length} categorías`}
+        title="Productos y stock"
+        sub={`${prods.data.length} productos en ${categories.length} categorías${premium ? ` · ${prods.data.filter((p) => p.trackStock).length} con control de stock` : ''}`}
         actions={
           <>
             <Button onClick={() => setShowCats(true)}>
@@ -69,7 +69,7 @@ export default function Products() {
       />
       <WithPreview slug={b.slug} patch={listPatch}>
       <HelpNote title="Tus productos">
-        Cambiá el precio directo en la lista y apretá Enter. Con los interruptores marcás “sin stock” u ocultás un producto. Tocá cualquier parte de la fila para editar foto, descripción y variantes: mientras lo editás ves cómo queda en el teléfono.
+        Cambiá el precio directo en la lista y apretá Enter. Con los interruptores marcás “sin stock” u ocultás un producto. Tocá cualquier parte de la fila para editar foto, descripción, variantes y el control de stock por unidades: mientras lo editás ves cómo queda en el teléfono.
       </HelpNote>
       <div className="input-icon anim-in" style={{ maxWidth: 360, marginBottom: 16 }}>
         <Search />
@@ -125,7 +125,11 @@ export default function Products() {
                         <PriceInput value={p.price} onSave={(price) => quick(p, { price })} />
                       </td>
                       <td style={{ width: 140, whiteSpace: 'nowrap' }}>
-                        <Switch checked={p.inStock} color="var(--green)" onChange={(v) => quick(p, { inStock: v })} label={<span className="small">{p.inStock ? 'Hay stock' : <span style={{ color: 'var(--bad)' }}>Sin stock</span>}</span>} />
+                        {premium && p.trackStock ? (
+                          <StockInput value={p.stock ?? 0} onSave={(stock) => quick(p, { stock })} />
+                        ) : (
+                          <Switch checked={p.inStock} color="var(--green)" onChange={(v) => quick(p, { inStock: v })} label={<span className="small">{p.inStock ? 'Hay stock' : <span style={{ color: 'var(--bad)' }}>Sin stock</span>}</span>} />
+                        )}
                       </td>
                       <td style={{ width: 130, whiteSpace: 'nowrap' }}>
                         <Switch checked={p.active} onChange={(v) => quick(p, { active: v })} label={<span className="small">{p.active ? 'Visible' : 'Oculto'}</span>} />
@@ -148,6 +152,7 @@ export default function Products() {
         <ProductEditor
           product={editing}
           slug={b.slug}
+          premium={premium}
           allProducts={prods.data}
           categories={categories}
           onClose={() => setEditing(null)}
@@ -197,9 +202,30 @@ function PriceInput({ value, onSave }: { value: number; onSave: (v: number) => v
   );
 }
 
+/** Unidades disponibles (control de stock): se edita en la lista; en 0 la tienda lo muestra agotado. */
+function StockInput({ value, onSave }: { value: number; onSave: (v: number) => void }) {
+  const [v, setV] = useState(String(value));
+  const n = Number(v) || 0;
+  return (
+    <div className={`money-input suffix stock-input ${n === 0 ? 'zero' : n <= 5 ? 'low' : ''}`} title={n === 0 ? 'Agotado: no se puede pedir' : n <= 5 ? 'Quedan pocas unidades' : 'Unidades disponibles'}>
+      <input
+        className="input tabular"
+        inputMode="numeric"
+        value={v}
+        aria-label="Unidades en stock"
+        onChange={(e) => setV(e.target.value.replace(/\D/g, ''))}
+        onBlur={() => n !== value && onSave(n)}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+      />
+      <span>unid.</span>
+    </div>
+  );
+}
+
 function ProductEditor({
   product,
   slug,
+  premium,
   allProducts,
   categories,
   onClose,
@@ -208,6 +234,7 @@ function ProductEditor({
 }: {
   product: Product;
   slug: string;
+  premium: boolean;
   allProducts: Product[];
   categories: Category[];
   onClose: () => void;
@@ -293,6 +320,31 @@ function ProductEditor({
         <div className="row" style={{ gap: '1.5rem' }}>
           <Switch checked={p.inStock} color="var(--green)" onChange={(v) => set('inStock', v)} label="Hay stock" />
           <Switch checked={p.active} onChange={(v) => set('active', v)} label="Visible en la tienda" />
+        </div>
+        <div className="stock-box">
+          <div className="row nowrap" style={{ gap: 10 }}>
+            <Boxes size={18} />
+            <strong className="grow">Control de stock por unidades</strong>
+            {!premium && (
+              <span className="badge premium">
+                <Lock /> Premium
+              </span>
+            )}
+          </div>
+          <p className="muted small" style={{ margin: '4px 0 8px' }}>
+            Cargás cuántas unidades tenés y cada pedido las descuenta solo. Al llegar a 0 se muestra “Agotado” y no se puede pedir. Si cancelás o borrás un pedido, las unidades vuelven. Es opcional: usalo solo en los productos que quieras.
+          </p>
+          <div className="row" style={{ gap: '1.2rem' }}>
+            <Switch checked={premium && !!p.trackStock} onChange={(v) => premium && set('trackStock', v)} label="Contar unidades" />
+            {premium && p.trackStock && (
+              <Field label="Unidades disponibles">
+                <div className="money-input suffix stock-input">
+                  <input className="input tabular" inputMode="numeric" value={p.stock ?? 0} onChange={(e) => set('stock', Number(e.target.value.replace(/\D/g, '')) || 0)} />
+                  <span>unid.</span>
+                </div>
+              </Field>
+            )}
+          </div>
         </div>
 
         <div>

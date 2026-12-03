@@ -116,8 +116,10 @@ npm run test:e2e   # tienda, pedido, panel, seguimiento, cobro, alta de cliente
 node scripts/e2e-estilos.mjs   # estilos, vista previa en vivo, ajustes, página de venta
 node scripts/e2e-cobros.mjs    # Mercado Pago simulado, pagos informados, link de pago
 node scripts/e2e-panel.mjs     # inicio del comercio, feriados, guardado parcial, avisos sin guardar, sesión 24 h
+node scripts/e2e-premium.mjs   # promociones, stock, tablero, cocina, Excel, abrir fuera de horario, prueba Premium
+node --experimental-strip-types scripts/test-promos.ts  # promociones: el navegador calcula igual que el servidor
 deno run --allow-env --allow-read --allow-net supabase/functions/tests/webhook_test.ts
-node scripts/landing-shots.cjs # regenera las capturas de la página de venta (public/landing)
+node scripts/landing-shots.cjs # regenera las capturas del carrusel de la página principal (public/landing/m)
 
 # Base de datos (necesita un Postgres 16 local)
 PGHOST=localhost PGUSER=postgres npm run test:db

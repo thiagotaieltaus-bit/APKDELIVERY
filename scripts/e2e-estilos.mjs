@@ -20,14 +20,20 @@ const preview = () => page.frameLocator('.wp-side iframe');
 
 // Página de venta
 await page.goto(`${BASE}/`);
-ok(await vis(page.getByText('Conectado con tu WhatsApp')), 'la página de venta muestra el vínculo con WhatsApp');
-ok(await vis(page.getByRole('link', { name: /Ver tienda de ejemplo/ })), 'botón grande "Ver tienda de ejemplo"');
-ok(await vis(page.getByText('Los pedidos te llegan a tu WhatsApp')), 'sección explicativa de WhatsApp');
-const imgs = await page.locator('.shot img').evaluateAll((a) => a.map((i) => i.complete && i.naturalWidth > 0 || i.loading === 'lazy'));
-ok(imgs.length === 5, `hay ${imgs.length} imágenes de qué lográs con cada plan`);
-await page.getByRole('button', { name: 'Ver planes', exact: true }).click();
+ok(await vis(page.getByRole('heading', { name: /Gestioná tus pedidos por WhatsApp/ })), 'la página de venta dice de qué se trata: pedidos por WhatsApp');
+ok((await page.locator('.lm-phone').count()) === 2, 'el inicio muestra la tienda en el celular y el pedido en WhatsApp');
+ok(await vis(page.getByRole('link', { name: /Probar la tienda de ejemplo/ })), 'botón "Probar la tienda de ejemplo"');
+ok(await vis(page.getByText('Armado sin cargo:')), 'aclara que el armado es sin cargo');
+const slides = await page.locator('.lp-slide img').count();
+ok(slides === 13, `hay ${slides} capturas de lo que se logra con cada plan`);
+await page.locator('#premium').getByRole('tab', { name: 'Cocina' }).click();
+await page.waitForTimeout(900);
+ok(await page.locator('#premium .lp-tabs button.on').innerText() === 'Cocina', 'las pestañas del carrusel llevan a cada módulo');
+await page.locator('.lp-nav').getByRole('button', { name: 'Precios' }).click();
 await page.waitForTimeout(800);
-ok(await vis(page.getByRole('heading', { name: 'Elegí tu plan' })), 'el botón "Ver planes" lleva a los planes');
+ok(await vis(page.getByRole('heading', { name: /Armado sin cargo/ })), 'el botón "Precios" lleva a los planes');
+await page.getByRole('radio', { name: /12 meses/ }).click();
+ok(await vis(page.locator('.lp-price-sub', { hasText: /cada 12 meses/ })), 'los planes muestran el precio pagando 12 meses');
 await shot('l1-landing');
 await page.goto(`${BASE}/terminos`);
 ok(await vis(page.getByRole('heading', { name: 'Términos y condiciones' })), 'página de términos');
@@ -38,7 +44,7 @@ ok(await vis(page.getByText('Ley 25.326')), 'página de privacidad con la Ley 25
 await page.goto(`${BASE}/login`);
 await page.getByRole('button', { name: /administrador/ }).click();
 await page.getByRole('heading', { name: 'Para vos hoy' }).waitFor();
-const bizId = await page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v3')).businesses.find((b) => b.slug === 'pizzeria-demo').id);
+const bizId = await page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v4')).businesses.find((b) => b.slug === 'pizzeria-demo').id);
 await page.goto(`${BASE}/panel/apariencia?b=${bizId}`);
 await page.getByRole('heading', { name: 'Apariencia' }).waitFor();
 await preview().locator('.store-card h1').waitFor();

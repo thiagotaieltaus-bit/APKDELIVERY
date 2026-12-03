@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
     const { data: prof } = await admin.from('profiles').select('role, business_id').eq('user_id', caller.user.id).maybeSingle();
     if (!prof || (prof.role !== 'superadmin' && prof.business_id !== businessId)) return json({ error: 'No tenés acceso a este comercio.' }, 403);
 
-    const { data: ps } = await admin.from('platform_settings').select('brand_name, period_days, mp_enabled').eq('id', 1).single();
+    const { data: ps } = await admin.from('platform_settings').select('brand_name, period_days, mp_enabled, prepay_discounts').eq('id', 1).single();
     if (!ps?.mp_enabled) return json({ error: 'El pago con Mercado Pago todavía no está activado. Podés pagar por transferencia.' }, 400);
     const token = Deno.env.get('MP_ACCESS_TOKEN');
     if (!token) return json({ error: 'Falta configurar la credencial de Mercado Pago (MP_ACCESS_TOKEN).' }, 500);
@@ -50,7 +50,9 @@ Deno.serve(async (req) => {
     const { data: plan } = await admin.from('plans').select('name, price_monthly').eq('code', b.plan).single();
     if (!plan) return json({ error: 'Plan no encontrado.' }, 404);
 
-    const amount = plan.price_monthly * m;
+    // Descuento por pagar varios meses juntos (igual que prepayPrice en src/lib/domain.ts).
+    const pct = Math.max(0, Math.min(50, Number((ps.prepay_discounts as Record<string, number> | null)?.[String(m)] ?? 0) || 0));
+    const amount = Math.floor((plan.price_monthly * m * (100 - pct)) / 100);
     const { data: intent, error: iErr } = await admin
       .from('payment_intents')
       .insert({ business_id: b.id, plan: b.plan, months: m, amount, days: ps.period_days * m, created_by: caller.user.id })

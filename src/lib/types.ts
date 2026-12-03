@@ -49,6 +49,38 @@ export interface Closure {
   reason: string;
 }
 
+/**
+ * percent: % de descuento en productos · nxm: lleva N paga M (2x1, 3x2) · second: 2da unidad al X %
+ * order: % sobre todo el pedido (con mínimo y/o medio de pago, ej. 10 % pagando en efectivo).
+ */
+export type PromoKind = 'percent' | 'nxm' | 'second' | 'order';
+
+export interface Promotion {
+  id: string;
+  name: string;
+  kind: PromoKind;
+  active: boolean;
+  percent: number;
+  buy: number;
+  pay: number;
+  /** Si los dos están vacíos, aplica a todos los productos. */
+  productIds: string[];
+  categoryIds: string[];
+  minSubtotal: number;
+  /** Solo con este medio de pago ('' = cualquiera). */
+  payment: '' | PaymentMethodKey;
+  /** Días de la semana (0 = domingo). Vacío = todos los días. */
+  days: number[];
+  /** Último día de la promo (YYYY-MM-DD) o ''. */
+  until: string;
+}
+
+export interface AppliedPromo {
+  id: string;
+  name: string;
+  amount: number;
+}
+
 export interface DeliveryZone {
   id: string;
   name: string;
@@ -73,6 +105,12 @@ export interface BusinessSettings {
   closedOn: string | null;
   /** Motivo de "cerrar hoy" (se le muestra al cliente). */
   closedReason?: string;
+  /** Fecha (YYYY-MM-DD) en la que el comercio abrió "fuera de horario": ese día la tienda toma pedidos. */
+  openOn?: string | null;
+  /** Promociones (Premium). */
+  promotions?: Promotion[];
+  /** Minutos que el comercio considera aceptables desde que entra un pedido hasta entregarlo (tablero Premium). */
+  targetMinutes?: number;
   /** Feriados y días sin atención, con el motivo que ve el cliente. */
   closures?: Closure[];
   /** Qué puede cambiar el comercio desde su panel (lo decide el administrador). */
@@ -108,6 +146,8 @@ export interface Business {
   plan: PlanCode;
   status: BusinessStatus;
   paidUntil: string; // YYYY-MM-DD
+  /** Prueba de Premium: hasta esta fecha tiene todas las funciones aunque su plan sea Básico. */
+  premiumUntil: string | null;
   courtesy: boolean;
   graceDays: number;
   whatsapp: string;
@@ -155,6 +195,9 @@ export interface Product {
   imageUrl: string;
   active: boolean;
   inStock: boolean;
+  /** Control de stock por cantidad (Premium). */
+  trackStock?: boolean;
+  stock?: number;
   position: number;
   options: OptionGroup[];
 }
@@ -174,6 +217,8 @@ export interface OrderItem {
   choices: { group: string; name: string; price: number }[];
   lineTotal: number;
   note: string;
+  /** Se descontó del stock al crear el pedido (se devuelve si se cancela). */
+  stocked?: boolean;
 }
 
 export interface OrderInput {
@@ -203,9 +248,14 @@ export interface Order {
   notes: string;
   items: OrderItem[];
   subtotal: number;
+  /** Descuento de promociones (ya restado del total). */
+  discount: number;
+  promotions: AppliedPromo[];
   deliveryFee: number;
   total: number;
   status: OrderStatus;
+  /** Orden manual dentro de cada columna del tablero (mayor = más arriba). */
+  priority: number;
   paid: boolean;
   createdAt: string;
   updatedAt: string;
@@ -245,6 +295,10 @@ export interface PlatformSettings {
   styles: StyleLibrary;
   /** Cobro de cuotas con Mercado Pago activado (requiere la credencial en Supabase). */
   mpEnabled: boolean;
+  /** Descuento (%) por pagar varios meses juntos. Claves "3", "6", "12". */
+  prepayDiscounts: Record<string, number>;
+  /** Días de prueba de Premium para los clientes nuevos del plan Básico. */
+  premiumTrialDays: number;
 }
 
 export type ReportStatus = 'pending' | 'approved' | 'rejected';

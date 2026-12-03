@@ -17,7 +17,7 @@ const ok = (cond, msg) => {
   if (!cond) throw new Error('FALLÓ: ' + msg);
   console.log('✓', msg);
 };
-const db = () => page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v3')));
+const db = () => page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v4')));
 // PNG de 1x1 para simular la captura del comprobante
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
@@ -35,8 +35,9 @@ async function logout() {
 await login('owner');
 const before = (await db()).businesses.find((b) => b.slug === 'demo').paidUntil;
 await page.goto(`${BASE}/panel/plan`);
-await page.getByRole('tab', { name: '3 meses' }).click();
-ok(await vis(page.getByRole('button', { name: /Pagar \$\s?87\.000 con Mercado Pago/ })), 'el total se calcula por meses (3 × $29.000)');
+await page.getByRole('radio', { name: /3 meses/ }).click();
+ok(await vis(page.getByRole('button', { name: /Pagar \$\s?82\.650 con Mercado Pago/ })), 'el total se calcula por meses con descuento (3 × $29.000 − 5 %)');
+ok(await vis(page.getByText(/ahorrás \$\s?4\.350/)), 'muestra cuánto ahorra');
 await shot('c1-plan-y-pago');
 await page.getByRole('button', { name: /con Mercado Pago/ }).click();
 await page.waitForURL(/demo-mercadopago/);

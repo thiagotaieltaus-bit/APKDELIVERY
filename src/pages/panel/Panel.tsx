@@ -1,4 +1,4 @@
-import { AlertTriangle, BarChart3, Bell, ClipboardList, CreditCard, ExternalLink, Home as HomeIcon, Lock, Package, Palette, QrCode, Settings2, Sparkles } from 'lucide-react';
+import { AlertTriangle, BarChart3, Bell, ClipboardList, CreditCard, ExternalLink, Home as HomeIcon, Lock, Package, Palette, QrCode, Settings2, Sparkles, Tag } from 'lucide-react';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -6,7 +6,7 @@ import { BoardArt } from '../../components/Illustrations';
 import { HelpToggle } from '../../components/Help';
 import { BackOffice, type NavItem } from '../../components/Layout';
 import { PageSkeleton, StateBadge, useAuth, useAsync } from '../../components/ui';
-import { accessState, diffDays, todayISO } from '../../lib/domain';
+import { accessState, diffDays, hasPremium, todayISO, trialDaysLeft } from '../../lib/domain';
 import type { AccessState, Business, Product } from '../../lib/types';
 import { setupIssues, type SetupIssue } from '../../lib/checklist';
 import Home from './Home';
@@ -14,6 +14,7 @@ import Appearance from './Appearance';
 import Billing from './Billing';
 import Orders from './Orders';
 import Products from './Products';
+import Promotions from './Promotions';
 import Share from './Share';
 import Stats from './Stats';
 import StoreSettings from './StoreSettings';
@@ -23,6 +24,8 @@ interface PanelState {
   setBusiness: (b: Business) => void;
   state: AccessState;
   premium: boolean;
+  /** Días de prueba Premium que le quedan (0 si no está en prueba). */
+  trialLeft: number;
   /** Productos (para los pendientes); se recargan al cambiar de pantalla. */
   products: Product[] | null;
   issues: SetupIssue[];
@@ -36,6 +39,7 @@ const TITLES: Record<string, string> = {
   '': 'Inicio',
   pedidos: 'Pedidos',
   productos: 'Productos',
+  promociones: 'Promociones',
   tienda: 'Configuración',
   apariencia: 'Apariencia',
   ventas: 'Ventas',
@@ -54,7 +58,7 @@ export default function Panel() {
   const prods = useAsync(() => (businessId ? api.listProducts(businessId) : Promise.resolve(null)), [businessId, loc.pathname]);
 
   useEffect(() => {
-    if (!businessId || data?.plan !== 'premium') return;
+    if (!businessId || !data || !hasPremium(data)) return;
     const count = () =>
       api
         .listOrders(businessId, { limit: 200 })
@@ -62,7 +66,7 @@ export default function Panel() {
         .catch(() => {});
     count();
     return api.subscribeOrders(businessId, count);
-  }, [businessId, data?.plan]);
+  }, [businessId, data?.plan, data?.premiumUntil]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <div className="center-page"><div className="spinner" /></div>;
   if (!session) return <Navigate to="/login?next=/panel" replace />;
@@ -77,7 +81,9 @@ export default function Panel() {
 
   const b = data;
   const state = accessState(b);
-  const premium = b.plan === 'premium';
+  const premium = hasPremium(b);
+  const trialLeft = trialDaysLeft(b);
+  const trialEnded = b.plan === 'basic' && !!b.premiumUntil && b.premiumUntil < todayISO() && diffDays(todayISO(), b.premiumUntil) <= 10;
   const blocked = state === 'suspended' || state === 'cancelled';
   const canAppearance = session.role === 'superadmin' || b.settings.permissions?.appearance !== false;
   const items: NavItem[] = blocked
@@ -86,7 +92,8 @@ export default function Panel() {
         { to: '/panel', label: 'Inicio', icon: <HomeIcon />, end: true, section: 'Operación' },
         { to: '/panel/pedidos', label: 'Pedidos', icon: <ClipboardList />, count: premium ? newOrders : 0, section: 'Operación' },
         { to: '/panel/ventas', label: 'Ventas', icon: <BarChart3 />, section: 'Operación' },
-        { to: '/panel/productos', label: 'Productos', icon: <Package />, section: 'Tu tienda' },
+        { to: '/panel/productos', label: 'Productos y stock', icon: <Package />, section: 'Tu tienda' },
+        { to: '/panel/promociones', label: 'Promociones', icon: <Tag />, section: 'Tu tienda' },
         { to: '/panel/tienda', label: 'Configuración', icon: <Settings2 />, section: 'Tu tienda' },
         ...(canAppearance ? [{ to: '/panel/apariencia', label: 'Apariencia', icon: <Palette />, section: 'Tu tienda' }] : []),
         { to: '/panel/compartir', label: 'QR y link', icon: <QrCode />, section: 'Tu tienda' },
@@ -99,10 +106,10 @@ export default function Panel() {
   const critical = issues.filter((i) => i.critical);
 
   return (
-    <Ctx.Provider value={{ business: b, setBusiness: setData as (b: Business) => void, state, premium, products: prods.data ?? null, issues, refresh: prods.reload }}>
+    <Ctx.Provider value={{ business: b, setBusiness: setData as (b: Business) => void, state, premium, trialLeft, products: prods.data ?? null, issues, refresh: prods.reload }}>
       <BackOffice
         brand={b.name}
-        subtitle={premium ? 'Plan Premium' : 'Plan Básico'}
+        subtitle={trialLeft ? `Prueba Premium · ${trialLeft} ${trialLeft === 1 ? 'día' : 'días'}` : premium ? 'Plan Premium' : 'Plan Básico'}
         logo={b.logoUrl ? <img src={b.logoUrl} alt="" /> : undefined}
         nav={items}
         user={session.email}
@@ -133,6 +140,22 @@ export default function Panel() {
         {session.role === 'superadmin' && (
           <div className="alert" style={{ marginBottom: 14 }}>
             <Sparkles /> Estás viendo el panel de <strong>{b.name}</strong> como administrador.
+          </div>
+        )}
+        {trialLeft > 0 && !blocked && page !== 'plan' && (
+          <div className="alert trial" style={{ marginBottom: 14 }}>
+            <Sparkles />
+            <span className="grow">
+              <strong>Estás probando Premium gratis.</strong> {trialLeft === 1 ? 'Hoy es el último día' : `Te quedan ${trialLeft} días`} de tablero de pedidos, promociones, stock, seguimiento y exportar a Excel. Después seguís con el plan Básico, sin perder nada.
+            </span>
+            <Link to={planLink}>Quedarme con Premium</Link>
+          </div>
+        )}
+        {trialEnded && !blocked && page !== 'plan' && (
+          <div className="alert" style={{ marginBottom: 14 }}>
+            <Sparkles />
+            <span className="grow">Terminó tu prueba de Premium. Tus pedidos, promociones y stock quedaron guardados: si pasás a Premium vuelven a funcionar al instante.</span>
+            <Link to={planLink}>Ver Premium</Link>
           </div>
         )}
         {state === 'grace' && (
@@ -174,6 +197,7 @@ export default function Panel() {
             <Route index element={<Home />} />
             <Route path="pedidos" element={<Orders />} />
             <Route path="productos" element={<Products />} />
+            <Route path="promociones" element={<Promotions />} />
             <Route path="tienda" element={<StoreSettings />} />
             <Route path="apariencia" element={canAppearance ? <Appearance /> : <Navigate to={{ pathname: '/panel', search: params.toString() }} replace />} />
             <Route path="ventas" element={<Stats />} />
@@ -201,7 +225,7 @@ export function PremiumOnly({ what }: { what: string }) {
             Mirá los pedidos entrar en tiempo real, cambiá su estado con un toque y avisale al cliente por WhatsApp con el mensaje ya escrito. Tu cliente sigue su pedido desde el celular.
           </p>
           <ul className="stack" style={{ gap: 6, margin: 0, padding: 0, listStyle: 'none' }}>
-            {['Tablero de pedidos con sonido y avisos', 'Mensajes de WhatsApp listos en cada estado', 'Página de seguimiento para tus clientes', 'Historial, ventas del día y más pedidos'].map((f) => (
+            {['Tablero de pedidos con reloj, demoras y colores', 'Lista de cocina: qué preparar, sumado', 'Mensajes de WhatsApp listos en cada estado', 'Promociones (2x1, % off, 2da unidad) y control de stock', 'Seguimiento para tus clientes y exportar ventas a Excel'].map((f) => (
               <li key={f} className="row nowrap small">
                 <span className="icon-tile sm tone-green" style={{ width: 22, height: 22, borderRadius: 7 }}>
                   ✓

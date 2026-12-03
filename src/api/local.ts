@@ -7,8 +7,11 @@ import {
   accessState,
   addDays,
   diffDays,
+  DEFAULT_PREPAY,
   extendPaidUntil,
+  hasPremium,
   isOpenNow,
+  prepayPrice,
   priceOrder,
   storeVisible,
   todayISO,
@@ -65,7 +68,7 @@ interface DemoIntent {
   createdAt: string;
 }
 
-const KEY = 'pp_demo_db_v3';
+const KEY = 'pp_demo_db_v4';
 const SESSION_KEY = 'pp_demo_session';
 const CHANNEL = 'pp_demo_changes';
 
@@ -97,7 +100,7 @@ function db(): Db {
   if (memory && raw === lastRaw) return memory;
   if (raw) {
     try {
-      memory = JSON.parse(raw) as Db;
+      memory = normalize(JSON.parse(raw) as Db);
       lastRaw = raw;
       return memory;
     } catch {
@@ -109,6 +112,28 @@ function db(): Db {
     save(memory);
   }
   return memory;
+}
+
+/** Completa campos nuevos en bases demo guardadas con versiones anteriores. */
+function normalize(d: Db): Db {
+  d.platform.prepayDiscounts ??= { ...DEFAULT_PREPAY };
+  d.platform.premiumTrialDays ??= 7;
+  for (const b of d.businesses) if (b.premiumUntil === undefined) b.premiumUntil = null;
+  for (const o of d.orders) {
+    o.discount ??= 0;
+    o.promotions ??= [];
+    o.priority ??= 0;
+  }
+  return d;
+}
+
+/** Suma (o resta) al stock las unidades que el pedido había descontado. */
+function restock(d: Db, o: Order, sign: 1 | -1) {
+  for (const it of o.items) {
+    if (!it.stocked) continue;
+    const p = d.products.find((x) => x.id === it.productId);
+    if (p) p.stock = Math.max(0, (p.stock ?? 0) + sign * it.quantity);
+  }
 }
 
 function save(d: Db = db()) {
@@ -160,6 +185,7 @@ function makeBusiness(input: {
     plan: input.plan,
     status: input.status ?? 'active',
     paidUntil: input.paidUntil,
+    premiumUntil: null,
     courtesy: input.courtesy ?? false,
     graceDays: input.graceDays,
     whatsapp: input.whatsapp,
@@ -216,6 +242,8 @@ function seed(): Db {
       contactEmail: 'hola@geskko.com',
       styles: { custom: [], names: {} },
       mpEnabled: true,
+      prepayDiscounts: { ...DEFAULT_PREPAY },
+      premiumTrialDays: 7,
     },
     plans: [
       {
@@ -223,14 +251,14 @@ function seed(): Db {
         name: 'Básico',
         priceMonthly: 13000,
         description: 'Tienda online con tu marca y pedidos por WhatsApp.',
-        features: ['Tienda con tu marca', 'Pedidos armados por WhatsApp', 'Panel para editar productos y precios', 'QR y link para Instagram'],
+        features: ['Tienda online con tu marca', 'Pedidos completos a tu WhatsApp', 'Cambiás precios, productos y fotos vos solo', 'Horarios, feriados y abrir o cerrar cuando quieras', 'Envío por zonas, retiro y medios de pago', 'Botón de Instagram, link y QR'],
       },
       {
         code: 'premium',
         name: 'Premium',
         priceMonthly: 29000,
         description: 'Todo lo del Básico más gestión de pedidos en tiempo real.',
-        features: ['Todo lo del Básico', 'Panel de pedidos en tiempo real', 'Avisos al cliente por WhatsApp en un toque', 'Seguimiento del pedido para el cliente', 'Historial y estadísticas'],
+        features: ['Todo lo del Básico', 'Tablero de pedidos en vivo con colores, reloj y demoras', 'Lista de cocina: qué preparar, sumado', 'Avisos al cliente por WhatsApp en un toque', 'Seguimiento del pedido para el cliente', 'Promociones: 2x1, % y por medio de pago', 'Control de stock por unidades', 'Ventas por día y Excel para tu contador'],
       },
     ],
     users: [{ id: uid(), email: DEMO_USERS.admin.email, password: DEMO_USERS.admin.password, role: 'superadmin', businessId: null }],
@@ -246,7 +274,7 @@ function seed(): Db {
   };
   const specs = [
     { template: 'generico', name: 'Tienda Demo', slug: 'demo', plan: 'premium' as const, paidUntil: addDays(today, 25), owner: DEMO_USERS.owner.email },
-    { template: 'gastronomia', name: 'La Pizzería Demo', slug: 'pizzeria-demo', plan: 'premium' as const, paidUntil: addDays(today, 12), owner: 'pizzeria@demo.com' },
+    { template: 'gastronomia', name: 'Fuego Pizzería', slug: 'pizzeria-demo', plan: 'premium' as const, paidUntil: addDays(today, 12), owner: 'pizzeria@demo.com' },
     { template: 'indumentaria', name: 'Ropa Demo', slug: 'ropa-demo', plan: 'basic' as const, paidUntil: addDays(today, 3), owner: 'ropa@demo.com', courtesy: true },
     { template: 'servicios', name: 'Almacén Demo', slug: 'almacen-demo', plan: 'basic' as const, paidUntil: addDays(today, -2), owner: 'almacen@demo.com' },
     { template: 'generico', name: 'Comercio Vencido', slug: 'vencido-demo', plan: 'basic' as const, paidUntil: addDays(today, -20), owner: 'vencido@demo.com' },
@@ -277,29 +305,28 @@ function seed(): Db {
     }
   }
   // Pedidos de ejemplo para ver el panel Premium funcionando.
-  const demo = d.businesses[0];
-  const prods = d.products.filter((p) => p.businessId === demo.id);
-  const names = ['Lucía Gómez', 'Martín Pérez', 'Sofía Díaz'];
-  const statuses: Order['status'][] = ['new', 'preparing', 'delivered'];
-  names.forEach((n, i) => {
+  const sample = (b: Business, n: string, i: number, status: Order['status'], minutesAgo: number, items: OrderInput['items'], extra: Partial<OrderInput> = {}) => {
+    const prods = d.products.filter((p) => p.businessId === b.id);
     const input: OrderInput = {
       customerName: n,
       phone: '11' + String(40000000 + i * 1111),
-      fulfillment: i === 1 ? 'pickup' : 'delivery',
-      address: i === 1 ? '' : `Calle Falsa ${123 + i}`,
-      zoneId: '',
+      fulfillment: 'delivery',
+      address: `Calle Falsa ${123 + i}`,
+      zoneId: b.settings.delivery.zones[0]?.id ?? '',
       timeSlot: 'Lo antes posible',
-      paymentMethod: i === 0 ? 'cash' : 'transfer',
+      paymentMethod: i % 2 ? 'transfer' : 'cash',
       notes: '',
-      items: [{ productId: prods[0].id, quantity: i + 1, choices: [] }],
+      items,
+      ...extra,
     };
-    const priced = priceOrder(prods, demo.settings, input);
-    d.counters[demo.id] = (d.counters[demo.id] ?? 0) + 1;
-    const created = new Date(Date.now() - (3 - i) * 15 * 60000).toISOString();
-    d.orders.push({
+    if (input.fulfillment === 'pickup') input.address = '';
+    const priced = priceOrder(prods, b.settings, input, true);
+    d.counters[b.id] = (d.counters[b.id] ?? 0) + 1;
+    const created = new Date(Date.now() - minutesAgo * 60000).toISOString();
+    const o: Order = {
       id: uid(),
-      businessId: demo.id,
-      number: d.counters[demo.id],
+      businessId: b.id,
+      number: d.counters[b.id],
       trackingToken: uid().replace(/-/g, '').slice(0, 16),
       customerName: n,
       phone: input.phone,
@@ -308,17 +335,52 @@ function seed(): Db {
       zoneName: priced.zoneName,
       timeSlot: input.timeSlot,
       paymentMethod: input.paymentMethod,
-      notes: '',
+      notes: input.notes,
       items: priced.items,
       subtotal: priced.subtotal,
+      discount: priced.discount,
+      promotions: priced.promotions,
       deliveryFee: priced.deliveryFee,
       total: priced.total,
-      status: statuses[i],
-      paid: i === 2,
+      status,
+      priority: 0,
+      paid: status === 'delivered',
       createdAt: created,
       updatedAt: created,
-    });
-  });
+    };
+    d.orders.push(o);
+    restock(d, o, -1);
+  };
+  const demo = d.businesses[0];
+  const dp = d.products.filter((p) => p.businessId === demo.id);
+  sample(demo, 'Lucía Gómez', 0, 'new', 45, [{ productId: dp[0].id, quantity: 1, choices: [] }]);
+  sample(demo, 'Martín Pérez', 1, 'preparing', 30, [{ productId: dp[0].id, quantity: 2, choices: [] }], { fulfillment: 'pickup' });
+  sample(demo, 'Sofía Díaz', 2, 'delivered', 15, [{ productId: dp[0].id, quantity: 3, choices: [] }]);
+
+  // La pizzería de ejemplo: promociones, stock y un tablero con movimiento.
+  const pz = d.businesses[1];
+  const pp = d.products.filter((p) => p.businessId === pz.id);
+  const prod = (name: string) => pp.find((p) => p.name === name)!;
+  const choice = (name: string, group: string, c: string) => prod(name).options.find((g) => g.name === group)!.choices.find((x) => x.name === c)!.id;
+  pz.instagram = '@fuegopizzeria';
+  pz.tagline = 'Pizzas y empanadas al horno de barro';
+  pz.address = 'Av. Corrientes 1234';
+  pz.settings.transferAlias = 'fuego.pizzeria';
+  const gaseosa = prod('Gaseosa 1,5 L');
+  gaseosa.trackStock = true;
+  gaseosa.stock = 24;
+  pz.settings.promotions = [
+    { id: uid(), name: '2x1 en Muzzarella', kind: 'nxm', active: true, percent: 0, buy: 2, pay: 1, productIds: [prod('Muzzarella').id], categoryIds: [], minSubtotal: 0, payment: '', days: [], until: '' },
+    { id: uid(), name: '10 % pagando en efectivo', kind: 'order', active: true, percent: 10, buy: 2, pay: 1, productIds: [], categoryIds: [], minSubtotal: 15000, payment: 'cash', days: [], until: '' },
+  ];
+  const grande = (n: string) => [choice(n, 'Tamaño', 'Grande')];
+  sample(pz, 'Lucía Fernández', 10, 'new', 3, [{ productId: prod('Muzzarella').id, quantity: 2, choices: grande('Muzzarella') }, { productId: gaseosa.id, quantity: 1, choices: [] }]);
+  sample(pz, 'Diego Romero', 11, 'new', 6, [{ productId: prod('Napolitana').id, quantity: 2, choices: grande('Napolitana') }], { fulfillment: 'pickup' });
+  sample(pz, 'Martín Sosa', 12, 'accepted', 14, [{ productId: prod('Empanadas').id, quantity: 2, choices: [choice('Empanadas', 'Cantidad', 'Docena'), choice('Empanadas', 'Gustos', 'Carne'), choice('Empanadas', 'Gustos', 'Jamón y queso')], note: 'Bien cocidas' }, { productId: prod('Especial').id, quantity: 1, choices: grande('Especial') }]);
+  sample(pz, 'Valentina Ruiz', 13, 'preparing', 22, [{ productId: prod('Muzzarella').id, quantity: 1, choices: grande('Muzzarella') }, { productId: prod('Empanadas').id, quantity: 1, choices: [choice('Empanadas', 'Cantidad', 'Docena')] }]);
+  sample(pz, 'Sofía Acosta', 14, 'preparing', 41, [{ productId: prod('Napolitana').id, quantity: 1, choices: grande('Napolitana') }, { productId: gaseosa.id, quantity: 2, choices: [] }]);
+  sample(pz, 'Julián Torres', 15, 'on_the_way', 35, [{ productId: prod('Muzzarella').id, quantity: 3, choices: grande('Muzzarella') }]);
+  sample(pz, 'Carla Méndez', 16, 'delivered', 80, [{ productId: prod('Especial').id, quantity: 2, choices: grande('Especial') }]);
   return d;
 }
 
@@ -420,6 +482,8 @@ function createBusinessRecord(d: Db, input: { template: string; name: string; sl
     theme: input.theme,
     graceDays: d.platform.defaultGraceDays,
   });
+  // Los clientes nuevos del plan Básico prueban Premium completo unos días.
+  if (input.plan === 'basic' && d.platform.premiumTrialDays > 0) b.premiumUntil = addDays(todayISO(), d.platform.premiumTrialDays - 1);
   d.businesses.push(b);
   if (withOwner) d.users.push({ id: uid(), email: input.ownerEmail, password: input.ownerPassword, role: 'owner', businessId: b.id });
   return b;
@@ -460,7 +524,7 @@ export function createLocalApi(): Api {
         state,
         categories: d.categories.filter((c) => c.businessId === b.id && c.active).sort((a, c) => a.position - c.position),
         products: d.products.filter((p) => p.businessId === b.id && p.active).sort((a, c) => a.position - c.position),
-        premium: b.plan === 'premium',
+        premium: hasPremium(b),
       });
     },
     async createOrder(slug, input): Promise<CreatedOrder> {
@@ -474,10 +538,12 @@ export function createLocalApi(): Api {
       const recent = (recentByPhone.get(key) ?? []).filter((t) => Date.now() - t < 120000);
       if (recent.length >= 3) throw new OrderError('Hiciste varios pedidos seguidos. Esperá un momento.');
       recentByPhone.set(key, [...recent, Date.now()]);
+      const premium = hasPremium(b);
       const priced = priceOrder(
         d.products.filter((p) => p.businessId === b.id),
         b.settings,
         input,
+        premium,
       );
       d.counters[b.id] = (d.counters[b.id] ?? 0) + 1;
       const order: Order = {
@@ -495,23 +561,27 @@ export function createLocalApi(): Api {
         notes: input.notes.trim().slice(0, 500),
         items: priced.items,
         subtotal: priced.subtotal,
+        discount: priced.discount,
+        promotions: priced.promotions,
         deliveryFee: priced.deliveryFee,
         total: priced.total,
         status: 'new',
+        priority: 0,
         paid: false,
         createdAt: now(),
         updatedAt: now(),
       };
       d.orders.push(order);
+      restock(d, order, -1);
       save(d);
-      return delay({ order, premium: b.plan === 'premium' });
+      return delay({ order, premium });
     },
     async trackOrder(token) {
       const d = db();
       const o = d.orders.find((x) => x.trackingToken === token);
       if (!o) return delay(null);
       const b = findBusiness(o.businessId);
-      if (b.plan !== 'premium') return delay(null);
+      if (!hasPremium(b)) return delay(null);
       return delay({ order: o, businessName: b.name, businessSlug: b.slug, whatsapp: b.whatsapp, theme: b.theme });
     },
 
@@ -584,6 +654,7 @@ export function createLocalApi(): Api {
       requireBusinessAccess(businessId);
       let list = db().orders.filter((o) => o.businessId === businessId);
       if (opts?.from) list = list.filter((o) => o.createdAt >= opts.from!);
+      if (opts?.to) list = list.filter((o) => o.createdAt < opts.to!);
       list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       return delay(list.slice(0, opts?.limit ?? 500));
     },
@@ -592,9 +663,23 @@ export function createLocalApi(): Api {
       const o = d.orders.find((x) => x.id === id);
       if (!o) throw new Error('Pedido no encontrado.');
       requireBusinessAccess(o.businessId);
-      Object.assign(o, patch, { updatedAt: now() });
+      if (patch.status && patch.status !== o.status) {
+        if (patch.status === 'cancelled') restock(d, o, 1);
+        else if (o.status === 'cancelled') restock(d, o, -1);
+      }
+      // Ordenar a mano no cuenta como "actualizado" (no cambia los tiempos del pedido).
+      Object.assign(o, patch, patch.status !== undefined || patch.paid !== undefined ? { updatedAt: now() } : {});
       save(d);
       return delay(o);
+    },
+    async deleteOrder(id) {
+      const d = db();
+      const o = d.orders.find((x) => x.id === id);
+      if (!o) return;
+      requireBusinessAccess(o.businessId);
+      if (o.status !== 'delivered' && o.status !== 'cancelled') restock(d, o, 1);
+      d.orders = d.orders.filter((x) => x.id !== id);
+      save(d);
     },
     subscribeOrders(_businessId, onChange) {
       const handler = () => onChange();
@@ -622,7 +707,7 @@ export function createLocalApi(): Api {
       if (!(m >= 1 && m <= 12)) throw new Error('Cantidad de meses inválida.');
       const b = findBusiness(businessId);
       const price = d.plans.find((p) => p.code === b.plan)?.priceMonthly ?? 0;
-      const i: DemoIntent = { id: uid(), businessId, months: m, amount: price * m, days: d.platform.periodDays * m, status: 'pending', createdAt: now() };
+      const i: DemoIntent = { id: uid(), businessId, months: m, amount: prepayPrice(price, m, d.platform.prepayDiscounts).total, days: d.platform.periodDays * m, status: 'pending', createdAt: now() };
       d.intents.push(i);
       save(d);
       return delay({ url: `/demo-mercadopago?i=${i.id}` });
@@ -759,6 +844,8 @@ export function createLocalApi(): Api {
         if (d.businesses.some((x) => x.slug === patch.slug)) throw new Error('Ese link ya está en uso.');
       }
       if (patch.plan && patch.plan !== b.plan) event(d, id, 'plan', `Cambio de plan: ${b.plan} → ${patch.plan}`);
+      if (patch.premiumUntil !== undefined && patch.premiumUntil !== b.premiumUntil)
+        event(d, id, 'prueba', patch.premiumUntil ? `Prueba Premium hasta ${patch.premiumUntil}` : 'Prueba Premium terminada');
       Object.assign(b, patch);
       save(d);
       return delay(b);

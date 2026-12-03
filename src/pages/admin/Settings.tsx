@@ -110,6 +110,24 @@ export default function Settings() {
               <Field label="Días de gracia (clientes nuevos)" hint="Días que la tienda sigue andando después de vencer.">
                 <input className="input" inputMode="numeric" value={p.defaultGraceDays} onChange={(e) => setP({ ...p, defaultGraceDays: num(e.target.value) })} />
               </Field>
+              <Field label="Prueba de Premium (clientes nuevos del Básico)" hint="Días con todas las funciones Premium. 0 = sin prueba.">
+                <input className="input" inputMode="numeric" value={p.premiumTrialDays} onChange={(e) => setP({ ...p, premiumTrialDays: Math.min(60, num(e.target.value)) })} />
+              </Field>
+              <div className="field">
+                <span>Descuento por pagar varios meses juntos</span>
+                <div className="prepay-edit">
+                  {['3', '6', '12'].map((m) => (
+                    <label key={m}>
+                      <small className="muted">{m} meses</small>
+                      <div className="money-input suffix">
+                        <input className="input" inputMode="numeric" value={p.prepayDiscounts?.[m] ?? 0} onChange={(e) => setP({ ...p, prepayDiscounts: { ...p.prepayDiscounts, [m]: Math.min(50, num(e.target.value)) } })} />
+                        <span>%</span>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+                <small className="muted">Se aplica en Mercado Pago y en el monto sugerido al informar una transferencia. Máximo 50 %.</small>
+              </div>
             </div>
           </section>
 

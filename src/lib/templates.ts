@@ -104,7 +104,7 @@ export const TEMPLATES: BusinessTemplate[] = [
         products: [
           {
             name: 'Muzzarella',
-            image: '/demo/pizza-muzzarella.svg',
+            image: '/landing/food/muzzarella.svg',
             description: 'Salsa de tomate, muzzarella y aceitunas.',
             price: 9500,
             options: [
@@ -114,24 +114,31 @@ export const TEMPLATES: BusinessTemplate[] = [
           },
           {
             name: 'Napolitana',
-            image: '/demo/pizza-napolitana.svg',
-            description: 'Muzzarella, tomate en rodajas, ajo y perejil.',
+            image: '/landing/food/napolitana.svg',
+            description: 'Muzzarella, tomate en rodajas, ajo y albahaca fresca.',
             price: 11000,
+            options: [{ name: 'Tamaño', type: 'single', required: true, choices: [{ name: 'Grande', price: 0 }, { name: 'Chica', price: -2500 }] }],
+          },
+          {
+            name: 'Especial',
+            image: '/landing/food/especial.svg',
+            description: 'Muzzarella, jamón cocido, morrones asados y aceitunas.',
+            price: 12500,
             options: [{ name: 'Tamaño', type: 'single', required: true, choices: [{ name: 'Grande', price: 0 }, { name: 'Chica', price: -2500 }] }],
           },
         ],
       },
       {
-        category: 'Hamburguesas',
+        category: 'Empanadas',
         products: [
           {
-            name: 'Clásica',
-            image: '/demo/hamburguesa.svg',
-            description: 'Medallón de carne, lechuga, tomate y aderezos. Con papas.',
-            price: 8900,
+            name: 'Empanadas',
+            image: '/landing/food/empanadas.svg',
+            description: 'Al horno. Elegí la cantidad y los gustos.',
+            price: 7200,
             options: [
-              { name: 'Medallones', type: 'single', required: true, choices: [{ name: 'Simple', price: 0 }, { name: 'Doble', price: 2500 }, { name: 'Triple', price: 4500 }] },
-              { name: 'Extras', type: 'multi', required: false, max: 0, choices: [{ name: 'Cheddar', price: 800 }, { name: 'Panceta', price: 1200 }, { name: 'Cebolla caramelizada', price: 700 }] },
+              { name: 'Cantidad', type: 'single', required: true, choices: [{ name: 'Media docena', price: 0 }, { name: 'Docena', price: 6000 }] },
+              { name: 'Gustos', type: 'multi', required: false, max: 0, choices: [{ name: 'Carne', price: 0 }, { name: 'Jamón y queso', price: 0 }, { name: 'Pollo', price: 0 }, { name: 'Humita', price: 0 }] },
             ],
           },
         ],
@@ -140,9 +147,9 @@ export const TEMPLATES: BusinessTemplate[] = [
         category: 'Bebidas',
         products: [
           { name: 'Gaseosa 1,5 L',
-            image: '/demo/gaseosa.svg', description: 'Línea Coca-Cola.', price: 3500 },
-          { name: 'Agua sin gas 500 ml',
-            image: '/demo/agua.svg', description: '', price: 1500 },
+            image: '/landing/food/cola.svg', description: 'Cola, lima-limón o naranja.', price: 3500 },
+          { name: 'Cerveza 1 L',
+            image: '/landing/food/cerveza.svg', description: 'Rubia bien fría.', price: 4500 },
         ],
       },
     ],
