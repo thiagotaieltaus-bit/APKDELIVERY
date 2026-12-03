@@ -13,8 +13,23 @@ const FEATURES = [
   { icon: Clock, tone: 'red', t: 'Lista en el día', d: 'Cargamos tu menú y tu marca. Empezás a vender sin tocar nada técnico.' },
 ];
 
+/** Tienda que se muestra como ejemplo: la primera de estas que exista y esté activa. */
+const DEMO_SLUGS = ['pizzeria-demo', 'la-pizzeria-demo', 'demo'];
+async function findDemo(): Promise<string | null> {
+  for (const slug of DEMO_SLUGS) {
+    try {
+      const st = await api.getStore(slug);
+      if (st && st.products.length) return slug;
+    } catch {
+      /* sigue con la próxima */
+    }
+  }
+  return null;
+}
+
 export default function Landing() {
-  const { data } = useAsync(() => Promise.all([api.getPlatform(), api.listPlans()]), []);
+  const { data } = useAsync(() => Promise.all([api.getPlatform(), api.listPlans(), findDemo()]), []);
+  const demo = data?.[2] ?? null;
   const platform = data?.[0];
   const plans = data?.[1] ?? [];
   return (
@@ -50,9 +65,11 @@ export default function Landing() {
               Tus clientes eligen del menú o catálogo, arman el pedido y te llega listo por WhatsApp. Vos manejás precios, fotos y horarios desde el celular.
             </p>
             <div className="row anim-in" style={{ '--i': 3 } as React.CSSProperties}>
-              <Link className="btn primary lg" to="/pizzeria-demo">
-                Ver tienda de ejemplo <ArrowRight className="i-slide" />
-              </Link>
+              {demo && (
+                <Link className="btn primary lg" to={`/${demo}`}>
+                  Ver tienda de ejemplo <ArrowRight className="i-slide" />
+                </Link>
+              )}
               {platform?.adminWhatsapp && (
                 <a className="btn wa lg" href={waLink(platform.adminWhatsapp, 'Hola, quiero mi tienda online')} target="_blank" rel="noreferrer">
                   <MessageCircle className="i-pop" /> Quiero la mía
@@ -64,11 +81,13 @@ export default function Landing() {
               <Check size={16} color="var(--green)" /> Sin descargar apps
             </div>
           </div>
+          {demo && (
           <div className="land-phone anim-pop">
             <div className="phone-frame">
-              <iframe title="Tienda de ejemplo" src="/pizzeria-demo" loading="lazy" />
+              <iframe title="Tienda de ejemplo" src={`/${demo}`} loading="lazy" />
             </div>
           </div>
+          )}
         </div>
       </section>
 
