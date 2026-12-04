@@ -37,9 +37,8 @@ await m.goto(`${BASE}/pizzeria-demo`);
 ok(!(await m.getByRole('button', { name: /Volver a Geskko/ }).count()), 'entrando directo por el link no aparece el botón');
 
 // ---------- Datos clave arriba y barra de búsqueda/carrito ----------
-ok(await vis(m.locator('.si-row', { hasText: 'WhatsApp' })), 'la cabecera muestra el WhatsApp del local');
-ok(await vis(m.locator('.si-row', { hasText: 'Alias para transferir' })), 'y el alias para transferir');
-ok(await vis(m.locator('.si-row', { hasText: 'Av. Corrientes 1234' })), 'y la dirección con el mapa');
+ok(await vis(m.locator('a.store-chip', { hasText: 'Av. Corrientes 1234' })), 'la cabecera muestra la dirección (abre el mapa)');
+ok(!(await m.locator('.store-chip', { hasText: /Alias|\+54 9/ }).count()), 'el WhatsApp y el alias no se muestran si el comercio no los prende');
 const tools = await m.locator('.store-tools').boundingBox();
 const tabs = await m.locator('.cat-tabs').boundingBox();
 ok(tools && tabs && tools.y + tools.height <= tabs.y + 1, 'el buscador y el carrito están en otra fila, no encima de las categorías');
@@ -70,7 +69,7 @@ ok(await vis(m.locator('.p-dur', { hasText: '1 h' })), 'cada servicio muestra su
 await m.getByText('Corte y barba').first().click();
 await m.getByRole('button', { name: /Agregar/ }).click();
 await m.locator('.cart-bar button').click();
-await m.getByRole('button', { name: /Continuar/ }).click();
+await m.getByRole('button', { name: /Finalizar pedido|Elegir día y horario/ }).click();
 ok(await vis(m.getByText('Elegí tu turno')), 'el paso 2 pide día y horario');
 await m.locator('.day-pick button').nth(1).click();
 await m.locator('.slot-chips button').first().waitFor();
@@ -92,7 +91,7 @@ await m.getByRole('button', { name: 'Volver a la tienda' }).click();
 await m.getByText('Corte y barba').first().click();
 await m.getByRole('button', { name: /Agregar/ }).click();
 await m.locator('.cart-bar button').click();
-await m.getByRole('button', { name: /Continuar/ }).click();
+await m.getByRole('button', { name: /Finalizar pedido|Elegir día y horario/ }).click();
 await m.locator('.day-pick button').nth(1).click();
 await m.locator('.slot-chips button').first().waitFor();
 ok(!(await m.locator('.slot-chips button').allInnerTexts()).includes(pick), 'el horario reservado desaparece para el próximo cliente');

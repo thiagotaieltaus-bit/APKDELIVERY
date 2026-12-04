@@ -35,7 +35,7 @@ await m.getByText('Adicional 1').click();
 await shot('02-producto', m);
 await m.getByRole('button', { name: /Agregar/ }).click();
 await m.getByRole('button', { name: /Ver mi pedido/ }).click();
-await m.getByRole('button', { name: /Continuar/ }).click();
+await m.getByRole('button', { name: /Finalizar pedido|Elegir día y horario/ }).click();
 await m.getByLabel('Nombre').fill('Cliente Prueba');
 ok(!(await m.getByLabel('Teléfono (WhatsApp)').count()), 'para un pedido no se pide el teléfono (escribe desde su WhatsApp)');
 await m.getByLabel('Dirección').fill('Av. Siempreviva 742');

@@ -65,13 +65,16 @@ fs.mkdirSync(TMP, { recursive: true });
 
   // ---------- Turnos (barbería de ejemplo) ----------
   await go('/barberia-demo');
+  await p.evaluate(() => window.scrollTo(0, 250));
+  await snap('turnos-tienda');
+  await p.evaluate(() => window.scrollTo(0, 0));
   await p.getByText('Corte y barba').first().click();
   await p.waitForTimeout(600);
   await p.getByRole('button', { name: /Agregar/ }).last().click();
   await p.waitForTimeout(400);
   await p.locator('.cart-bar button').first().click();
   await p.waitForTimeout(600);
-  await p.getByRole('button', { name: /Continuar/ }).click();
+  await p.getByRole('button', { name: /Finalizar pedido|Elegir día y horario/ }).click();
   await p.waitForTimeout(900);
   await p.locator('.day-pick button').nth(1).click();
   await p.waitForTimeout(700);
@@ -79,6 +82,17 @@ fs.mkdirSync(TMP, { recursive: true });
   await p.waitForTimeout(300);
   await snap('turnos');
   await p.keyboard.press('Escape');
+
+  // Agenda de la barbería
+  await go('/login');
+  await p.locator('input[type=email]').fill('barberia@demo.com');
+  await p.locator('input[type=password]').fill('demo1234');
+  await p.getByRole('button', { name: /Ingresar/ }).click();
+  await p.waitForURL(/\/panel/);
+  await go('/panel/agenda');
+  await snap('turnos-agenda');
+  await p.evaluate(() => localStorage.removeItem('pp_demo_session'));
+  await ctx.clearCookies();
 
   // ---------- Panel del comercio ----------
   await go('/login');

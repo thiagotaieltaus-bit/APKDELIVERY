@@ -7,6 +7,7 @@ import {
   CreditCard,
   Crown,
   FileUp,
+  Landmark,
   Receipt,
   Send,
   ShieldCheck,
@@ -70,7 +71,7 @@ export default function Billing() {
   const [paying, setPaying] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [plansOpen, setPlansOpen] = useState(false);
-  const [payOpen, setPayOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
   const { data, setData } = useAsync(
     () =>
       Promise.all([
@@ -284,103 +285,90 @@ export default function Billing() {
           </div>
         </section>
 
-        {status.tone === "ok" && !lastPending && !payOpen ? (
-          <section
-            className="card row anim-in"
-            style={{ "--i": 1 } as React.CSSProperties}
+        <section
+          className="card anim-in pay-card"
+          style={{ "--i": 1 } as React.CSSProperties}
+        >
+          <h2 className="row" style={{ margin: "0 0 0.3rem" }}>
+            {daysLeft > 5 && !blocked ? "Adelantar un pago" : "Pagar mi plan"}
+            <Help>
+              Los días se suman a tu vencimiento actual: pagar antes no te
+              hace perder ninguno. Pagando 3, 6 o 12 meses juntos tenés descuento.
+            </Help>
+          </h2>
+          <p className="muted small" style={{ margin: "0 0 1rem" }}>
+            Elegí cuántos meses y pagá. {platform.mpEnabled ? "Con Mercado Pago se acredita al instante." : "Cuando confirmemos tu transferencia, el vencimiento se extiende solo."}
+          </p>
+          <div
+            className="term-grid"
+            role="radiogroup"
+            aria-label="¿Cuántos meses querés pagar?"
           >
-            <div className="grow" style={{ minWidth: 220 }}>
-              <strong>¿Querés pagar por adelantado?</strong>
-              <div className="muted small">
-                Pagando 3, 6 o 12 meses juntos tenés descuento. Los días se
-                suman a tu vencimiento.
-              </div>
-            </div>
-            <Button onClick={() => setPayOpen(true)}>
-              <CreditCard /> Pagar por adelantado
-            </Button>
-          </section>
-        ) : (
-          <section
-            className="card anim-in"
-            style={{ "--i": 1 } as React.CSSProperties}
-          >
-            <h2 className="row" style={{ margin: "0 0 0.3rem" }}>
-              {daysLeft > 5 && !blocked
-                ? "Adelantar un pago"
-                : "Renovar mi plan"}
-              <Help>
-                Los días se suman a tu vencimiento actual: pagar antes no te
-                hace perder ninguno.
-              </Help>
-            </h2>
-            <p className="muted small" style={{ margin: "0 0 1.1rem" }}>
-              Seguí estos pasos. Cuando confirmemos tu transferencia, el
-              vencimiento se extiende solo.
-            </p>
-
-            <ol className="pay-steps">
-              <li className={step > 1 ? "done" : ""}>
-                <span className="n">1</span>
-                <div className="grow">
-                  <strong>Elegí cuántos meses querés pagar</strong>
-                  <div
-                    className="term-grid"
-                    role="radiogroup"
-                    aria-label="¿Cuántos meses querés pagar?"
-                  >
-                    {[1, 3, 6, 12].map((m) => {
-                      const q = prepayPrice(price, m, platform.prepayDiscounts);
-                      return (
-                        <button
-                          key={m}
-                          type="button"
-                          role="radio"
-                          aria-checked={months === m}
-                          className={`term${months === m ? " on" : ""}`}
-                          onClick={() => setMonths(m)}
-                        >
-                          {q.percent > 0 && (
-                            <span
-                              className={`term-off${m === 12 ? " best" : ""}`}
-                            >
-                              -{q.percent} %
-                            </span>
-                          )}
-                          <span className="term-n">
-                            {m === 1 ? "1 mes" : `${m} meses`}
-                          </span>
-                          <strong className="tabular">{money(q.total)}</strong>
-                          <span className="muted xs">
-                            {m === 1
-                              ? "pago mensual"
-                              : `${money(Math.floor(q.total / m))} por mes`}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="pay-total">
-                    <span className="muted">Total a pagar</span>
-                    <strong className="tabular">{money(total)}</strong>
-                    <span className="muted small">
-                      {months === 1 ? "1 mes" : `${months} meses`} del plan{" "}
-                      {plan?.name}
-                      {quote.percent > 0 && (
-                        <>
-                          {" "}
-                          ·{" "}
-                          <span className="save">
-                            ahorrás {money(quote.full - quote.total)}
-                          </span>
-                        </>
-                      )}
+            {[1, 3, 6, 12].map((m) => {
+              const q = prepayPrice(price, m, platform.prepayDiscounts);
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={months === m}
+                  className={`term${months === m ? " on" : ""}`}
+                  onClick={() => setMonths(m)}
+                >
+                  {q.percent > 0 && (
+                    <span
+                      className={`term-off${m === 12 ? " best" : ""}`}
+                    >
+                      -{q.percent} %
                     </span>
-                  </div>
-                </div>
-              </li>
+                  )}
+                  <span className="term-n">
+                    {m === 1 ? "1 mes" : `${m} meses`}
+                  </span>
+                  <strong className="tabular">{money(q.total)}</strong>
+                  <span className="muted xs">
+                    {m === 1
+                      ? "pago mensual"
+                      : `${money(Math.floor(q.total / m))} por mes`}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="pay-total">
+            <span className="muted">Total a pagar</span>
+            <strong className="tabular">{money(total)}</strong>
+            <span className="muted small">
+              {months === 1 ? "1 mes" : `${months} meses`} del plan{" "}
+              {plan?.name}
+              {quote.percent > 0 && (
+                <>
+                  {" "}
+                  ·{" "}
+                  <span className="save">
+                    ahorrás {money(quote.full - quote.total)}
+                  </span>
+                </>
+              )}
+            </span>
+          </div>
+
+          {platform.mpEnabled && !transferOpen && !lastPending ? (
+            <>
+              <Button variant="primary" size="lg" block loading={paying} onClick={payMP} className="mp-btn">
+                <CreditCard /> Pagar {money(total)} con Mercado Pago
+              </Button>
+              <p className="muted xs" style={{ margin: "8px 0 0", textAlign: "center" }}>
+                Tarjeta de crédito o débito, dinero en Mercado Pago o efectivo en Rapipago / Pago Fácil. Te lleva directo al pago.
+              </p>
+              <button className="link-btn small" style={{ marginTop: "0.9rem" }} onClick={() => setTransferOpen(true)}>
+                <Landmark size={15} /> Prefiero pagar por transferencia
+              </button>
+            </>
+          ) : (
+            <ol className="pay-steps" style={{ marginTop: "1rem" }}>
               <li className={step > 2 ? "done" : ""}>
-                <span className="n">2</span>
+                <span className="n">1</span>
                 <div className="grow">
                   <strong>Transferí {money(total)} a este alias</strong>
                   <div className="muted small">
@@ -413,7 +401,7 @@ export default function Billing() {
                 </div>
               </li>
               <li className={step > 3 ? "done" : ""}>
-                <span className="n">3</span>
+                <span className="n">2</span>
                 <div className="grow">
                   <strong>Mandanos el comprobante</strong>
                   <div className="muted small">
@@ -430,7 +418,7 @@ export default function Billing() {
                 </div>
               </li>
               <li className={step === 4 ? "current" : ""}>
-                <span className="n">{step === 4 ? <Clock /> : "4"}</span>
+                <span className="n">{step === 4 ? <Clock /> : "3"}</span>
                 <div className="grow">
                   <strong>Lo verificamos y se acredita</strong>
                   {lastPending ? (
@@ -450,39 +438,23 @@ export default function Billing() {
                 </div>
               </li>
             </ol>
-
-            {platform.mpEnabled && (
-              <div className="pay-mp">
-                <div className="grow">
-                  <strong>¿Preferís pagar con tarjeta o Mercado Pago?</strong>
-                  <div className="muted small">
-                    Se acredita al instante, sin enviar comprobante. Tarjeta de
-                    crédito o débito, dinero en cuenta o efectivo en Rapipago /
-                    Pago Fácil.
-                  </div>
-                </div>
-                <Button variant="primary" loading={paying} onClick={payMP}>
-                  <CreditCard /> Pagar {money(total)} con Mercado Pago
-                </Button>
-              </div>
-            )}
-            {platform.adminWhatsapp && (
-              <a
-                className="link-btn small"
-                style={{ marginTop: "0.9rem" }}
-                href={waLink(
-                  platform.adminWhatsapp,
-                  `Hola, soy ${b.name} (${b.slug}). Tengo una consulta sobre el pago del plan ${plan?.name}.`,
-                )}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <WhatsAppIcon size={15} /> ¿Dudas con el pago? Escribinos por
-                WhatsApp
-              </a>
-            )}
-          </section>
-        )}
+          )}
+          {platform.adminWhatsapp && (
+            <a
+              className="link-btn small"
+              style={{ marginTop: "0.9rem" }}
+              href={waLink(
+                platform.adminWhatsapp,
+                `Hola, soy ${b.name} (${b.slug}). Tengo una consulta sobre el pago del plan ${plan?.name}.`,
+              )}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <WhatsAppIcon size={15} /> ¿Dudas con el pago? Escribinos por
+              WhatsApp
+            </a>
+          )}
+        </section>
 
         <section
           className="card anim-in"

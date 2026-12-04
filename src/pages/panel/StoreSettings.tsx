@@ -7,7 +7,7 @@ import { PageHead } from '../../components/Layout';
 import { WithPreview } from '../../components/LivePreview';
 import { Help, HelpNote } from '../../components/Help';
 import { Button, Field, Switch, useToast } from '../../components/ui';
-import { DAY_NAMES, DEFAULT_MESSAGES, PAYMENT_LABEL, formatDayMonth, isOpenNow, orderStatusLabel, todayISO, uid, instagramUrl, normalizePhone, prettyPhone } from '../../lib/domain';
+import { DAY_NAMES, DEFAULT_MESSAGES, PAYMENT_LABEL, formatDayMonth, isOpenNow, orderStatusLabel, todayISO, uid, instagramUrl, normalizePhone, prettyPhone, HEADER_DEFAULTS } from '../../lib/domain';
 import { PhoneCheck } from '../../components/WhatsApp';
 import type { BookingSettings, BusinessSettings, FieldMode, HeaderInfoKey, OrderStatus, PaymentMethodKey } from '../../lib/types';
 import { usePanel } from './Panel';
@@ -118,17 +118,17 @@ export default function StoreSettings() {
         </section>
 
         <section className="card stack anim-in" style={{ '--i': 1 } as React.CSSProperties}>
-          <SectionHead icon={<Eye />} tone="blue" title="Datos de la cabecera" help="Son los datos que se ven arriba de todo en tu tienda, debajo del nombre, para que el cliente no tenga que buscarlos. Apagá los que no quieras mostrar: la información sigue guardada." />
+          <SectionHead icon={<Eye />} tone="blue" title="Datos de la cabecera" help="Son los carteles que se ven debajo del nombre de tu tienda. Prendé solo los que quieras mostrar: la información sigue guardada y el WhatsApp y el alias igual aparecen solos cuando el cliente hace el pedido." />
           <div className="header-toggles">
             {(
               [
-                ['whatsapp', 'WhatsApp', 'Tu número, para escribirte con un toque'],
-                ['address', 'Dirección', 'Con el botón para abrir el mapa'],
-                ['alias', 'Alias para transferir', 'Con el botón para copiarlo'],
-                ['hours', 'Horario de hoy', 'Y el botón para ver toda la semana'],
+                ['hours', 'Horarios', 'Botón para ver los horarios de la semana'],
                 ['delivery', 'Envío', 'Si hacés envíos y su costo'],
                 ['pickup', 'Retiro en el local', 'Si se puede pasar a buscar'],
-                ['instagram', 'Instagram', 'Tu usuario, que lleva a tu perfil'],
+                ['address', 'Dirección', 'Abre el mapa al tocarla'],
+                ['instagram', 'Instagram', 'Tu usuario, lleva a tu perfil'],
+                ['whatsapp', 'WhatsApp', 'Tu número (el pedido ya llega por WhatsApp solo)'],
+                ['alias', 'Alias para transferir', 'Se copia al tocarlo (también aparece al pagar)'],
               ] as [HeaderInfoKey, string, string][]
             ).map(([k, label, hint]) => (
               <div key={k} className="header-toggle">
@@ -136,7 +136,7 @@ export default function StoreSettings() {
                   <strong>{label}</strong>
                   <div className="muted xs">{hint}</div>
                 </div>
-                <Switch checked={s.header?.[k] !== false} onChange={(v) => setS({ ...s, header: { ...s.header, [k]: v } })} label={<span className="small">{s.header?.[k] !== false ? 'Se ve' : 'Oculto'}</span>} />
+                <Switch checked={s.header?.[k] ?? HEADER_DEFAULTS[k]} onChange={(v) => setS({ ...s, header: { ...s.header, [k]: v } })} label={<span className="small">{(s.header?.[k] ?? HEADER_DEFAULTS[k]) ? 'Se ve' : 'Oculto'}</span>} />
               </div>
             ))}
           </div>

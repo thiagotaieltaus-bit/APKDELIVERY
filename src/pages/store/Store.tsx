@@ -61,6 +61,8 @@ import {
   waLink,
   normalizePhone,
   prettyPhone,
+  isMobile,
+  waAppLink,
   HEADER_DEFAULTS,
 } from '../../lib/domain';
 import type { Business, BusinessSettings, Category, Order, OrderInput, OrderItem, PaymentMethodKey, Product, Promotion, PublicStore } from '../../lib/types';
@@ -166,7 +168,15 @@ export default function StorePage() {
   }, [raw, patch]);
 
   useEffect(() => {
-    if (data?.business && !preview) document.title = data.business.name;
+    if (!data?.business || preview) return;
+    document.title = data.business.name;
+    // La barra del navegador con el color de la tienda (y no la del modo oscuro del teléfono).
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    const prev = meta?.content;
+    if (meta && data.business.theme.primary) meta.content = data.business.theme.primary;
+    return () => {
+      if (meta && prev) meta.content = prev;
+    };
   }, [data, preview]);
 
   if (loading) return <StoreSkeleton />;
@@ -208,79 +218,70 @@ export default function StorePage() {
   return <StoreView store={data} preview={preview} />;
 }
 
-/** Datos clave arriba de todo: WhatsApp, dirección, alias, horario, entrega e Instagram, cada uno con su acción. */
+/** Datos de la cabecera: solo los que el comercio dejó prendidos en "Horarios y datos". */
 function StoreInfo({ business: b, show, booking, igUrl, onHours }: { business: Business; show: typeof HEADER_DEFAULTS; booking: boolean; igUrl: string; onHours: () => void }) {
   const [copied, setCopied] = useState(false);
   const s = b.settings;
   const wa = normalizePhone(b.whatsapp);
-  const today = weekdayOf(todayISO());
-  const closure = closureToday(s);
   const alias = s.paymentMethods.transfer ? (s.transferAlias ?? '').trim() : '';
-  const delivery = [
-    !booking && show.delivery && s.delivery.enabled ? `Envío${s.delivery.zones.length ? ' por zonas' : s.delivery.fee ? ` ${money(s.delivery.fee)}` : ' sin cargo'}` : '',
-    !booking && show.pickup && s.delivery.pickup ? 'Retiro en el local' : '',
-  ].filter(Boolean);
-  const rows: { key: string; icon: React.ReactNode; label: string; value: string; action: string; href?: string; onClick?: () => void }[] = [];
-  if (show.whatsapp && wa.ok) rows.push({ key: 'wa', icon: <WhatsAppIcon size={18} />, label: 'WhatsApp', value: prettyPhone(b.whatsapp), action: 'Escribir', href: waLink(b.whatsapp, `Hola ${b.name}! `) });
-  if (show.address && b.address.trim()) rows.push({ key: 'address', icon: <MapPin />, label: 'Dirección', value: b.address, action: 'Cómo llegar', href: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.address)}` });
+  const chips: React.ReactNode[] = [];
+  if (show.hours && s.useHours)
+    chips.push(
+      <button key="hours" className="store-chip" onClick={onHours}>
+        <Clock /> Horarios
+      </button>,
+    );
+  if (!booking && show.delivery && s.delivery.enabled)
+    chips.push(
+      <span key="delivery" className="store-chip">
+        <Bike /> Envío{s.delivery.zones.length ? ' por zonas' : s.delivery.fee ? ` ${money(s.delivery.fee)}` : ' sin cargo'}
+      </span>,
+    );
+  if (!booking && show.pickup && s.delivery.pickup)
+    chips.push(
+      <span key="pickup" className="store-chip">
+        <StoreIcon /> Retiro en el local
+      </span>,
+    );
+  if (show.address && b.address.trim())
+    chips.push(
+      <a key="address" className="store-chip" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.address)}`} target="_blank" rel="noreferrer">
+        <MapPin /> {b.address}
+      </a>,
+    );
+  if (show.whatsapp && wa.ok)
+    chips.push(
+      <a key="wa" className="store-chip" href={waLink(b.whatsapp, `Hola ${b.name}! `)} target="_blank" rel="noreferrer">
+        <WhatsAppIcon size={14} /> {prettyPhone(b.whatsapp)}
+      </a>,
+    );
   if (show.alias && alias)
-    rows.push({
-      key: 'alias',
-      icon: <Landmark />,
-      label: 'Alias para transferir',
-      value: alias,
-      action: copied ? 'Copiado ✓' : 'Copiar',
-      onClick: async () => {
-        try {
-          await navigator.clipboard.writeText(alias);
-        } catch {
-          /* sin portapapeles */
-        }
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1800);
-      },
-    });
-  if (show.hours)
-    rows.push({
-      key: 'hours',
-      icon: <Clock />,
-      label: 'Hoy',
-      value: closure ? `Cerrado${closure.reason ? `: ${closure.reason}` : ''}` : s.useHours ? (hoursSummary(s, today) === 'Cerrado' ? 'Cerrado' : `De ${hoursSummary(s, today)}`) : 'Todos los días',
-      action: s.useHours ? 'Ver semana' : '',
-      onClick: s.useHours ? onHours : undefined,
-    });
-  if (delivery.length) rows.push({ key: 'delivery', icon: s.delivery.enabled && show.delivery ? <Bike /> : <StoreIcon />, label: 'Entrega', value: delivery.join(' · '), action: '' });
-  if (show.instagram && igUrl) rows.push({ key: 'ig', icon: <Instagram />, label: 'Instagram', value: `@${instagramUser(b.instagram)}`, action: 'Ver perfil', href: igUrl });
-  if (!rows.length) return null;
-  return (
-    <div className="store-info">
-      {rows.map((r) => {
-        const body = (
-          <>
-            <span className={`si-ic si-${r.key}`}>{r.icon}</span>
-            <span className="si-txt">
-              <small>{r.label}</small>
-              <strong>{r.value}</strong>
-            </span>
-            {r.action && <span className="si-act">{r.action}</span>}
-          </>
-        );
-        return r.href ? (
-          <a key={r.key} className="si-row" href={r.href} target="_blank" rel="noreferrer">
-            {body}
-          </a>
-        ) : r.onClick ? (
-          <button key={r.key} type="button" className="si-row" onClick={r.onClick}>
-            {body}
-          </button>
-        ) : (
-          <div key={r.key} className="si-row">
-            {body}
-          </div>
-        );
-      })}
-    </div>
-  );
+    chips.push(
+      <button
+        key="alias"
+        className="store-chip"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(alias);
+          } catch {
+            /* sin portapapeles */
+          }
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1800);
+        }}
+        title="Copiar alias"
+      >
+        <Landmark /> {copied ? 'Alias copiado ✓' : `Alias: ${alias}`}
+      </button>,
+    );
+  if (show.instagram && igUrl)
+    chips.push(
+      <a key="ig" className="store-chip ig" href={igUrl} target="_blank" rel="noreferrer" aria-label={`Instagram de ${b.name}`}>
+        <Instagram /> @{instagramUser(b.instagram)}
+      </a>,
+    );
+  if (!chips.length) return null;
+  return <div className="store-chips">{chips}</div>;
 }
 
 function StoreSkeleton() {
@@ -693,10 +694,12 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
             }
             setDone(res);
             window.scrollTo(0, 0);
-            const url = waLink(b.whatsapp, orderWhatsAppText(b, res.order, res.premium));
-            if (wa) {
-              if (!wa.closed) wa.location.href = url;
-            } else if (!preview) location.href = url; // sin pestañas nuevas: se abre acá y al volver se ve el pedido
+            const text = orderWhatsAppText(b, res.order, res.premium);
+            if (preview) return;
+            if (isMobile()) location.href = waAppLink(b.whatsapp, text); // abre la app instalada
+            else if (wa) {
+              if (!wa.closed) wa.location.href = waLink(b.whatsapp, text);
+            } else location.href = waLink(b.whatsapp, text); // sin pestañas nuevas: se abre acá y al volver se ve el pedido
           }}
         />
       )}
@@ -986,7 +989,9 @@ function CheckoutSheet({
     }
     setBusy(true);
     // WhatsApp se abre en una pestaña nueva en el mismo toque (si se abre después, el celular lo bloquea).
-    const wa = new URLSearchParams(location.search).has('preview') ? null : window.open('', '_blank');
+    // En la compu: pestaña nueva en el mismo toque (si se abre después, el navegador la bloquea).
+    // En el celular: se abre la app de WhatsApp directo (ver onDone), sin pasar por la página web.
+    const wa = new URLSearchParams(location.search).has('preview') || isMobile() ? null : window.open('', '_blank');
     try {
       writeJson('pp_customer', { customerName: form.customerName, phone: form.phone, address: form.address });
       const res = await api.createOrder(b.slug, input);
@@ -1010,7 +1015,7 @@ function CheckoutSheet({
           <Button variant="primary" size="lg" block onClick={() => setStep('data')} disabled={!isOpen}>
             {isOpen ? (
               <>
-                Continuar <span className="tabular" style={{ marginLeft: 'auto' }}>{money(subtotal - cartPromo.discount)}</span>
+                {booking ? 'Elegir día y horario' : 'Finalizar pedido'} <span className="tabular" style={{ marginLeft: 'auto' }}>{money(subtotal - cartPromo.discount)}</span>
               </>
             ) : (
               'Cerrado ahora'
@@ -1274,7 +1279,9 @@ function CheckoutSheet({
 }
 
 function Done({ business: b, order, premium, onBack }: { business: Business; order: Order; premium: boolean; onBack: () => void }) {
-  const link = waLink(b.whatsapp, orderWhatsAppText(b, order, premium));
+  const mobile = isMobile();
+  const text = orderWhatsAppText(b, order, premium);
+  const link = mobile ? waAppLink(b.whatsapp, text) : waLink(b.whatsapp, text);
   return (
     <div className="done">
       <div style={{ display: 'grid', placeItems: 'center' }}>
@@ -1329,11 +1336,21 @@ function Done({ business: b, order, premium, onBack }: { business: Business; ord
         </div>
       </div>
       <div className="stack">
-        <a className="btn wa lg block" href={link} target="_blank" rel="noreferrer">
+        <a className="btn wa lg block" href={link} target={mobile ? undefined : '_blank'} rel="noreferrer">
           <WhatsAppIcon size={20} /> {order.appointmentAt ? 'Enviar reserva por WhatsApp' : 'Enviar pedido por WhatsApp'}
         </a>
         <p className="muted xs" style={{ margin: '-4px 0 0', textAlign: 'center', fontFamily: 'var(--font)' }}>
           ¿No se abrió? Tocá el botón verde.
+          {mobile && (
+            <>
+              {' '}
+              Si no tenés la app,{' '}
+              <a href={waLink(b.whatsapp, text)} target="_blank" rel="noreferrer">
+                abrilo en la web
+              </a>
+              .
+            </>
+          )}
         </p>
         {order.paymentMethod === 'mercadopago' && /^https:\/\//i.test(b.settings.paymentLink ?? '') && (
           <a className="btn primary lg block" href={b.settings.paymentLink} target="_blank" rel="noreferrer">

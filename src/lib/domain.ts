@@ -197,7 +197,7 @@ export function isOpenNow(settings: BusinessSettings, now: Date = new Date()): b
 }
 
 /** Datos de la cabecera de la tienda que se ven si el comercio no los apagó. */
-export const HEADER_DEFAULTS: Record<HeaderInfoKey, boolean> = { whatsapp: true, address: true, alias: true, hours: true, delivery: true, pickup: true, instagram: true };
+export const HEADER_DEFAULTS: Record<HeaderInfoKey, boolean> = { whatsapp: false, address: true, alias: false, hours: true, delivery: true, pickup: true, instagram: true };
 
 export function hoursSummary(settings: BusinessSettings, weekday: number): string {
   const d = settings.hours[String(weekday)];
@@ -474,6 +474,18 @@ export function prettyPhone(raw: string): string {
   const r = n.digits.slice(3);
   const area = r.startsWith('11') ? 2 : 3;
   return `+54 9 ${r.slice(0, area)} ${r.slice(area, -4)}-${r.slice(-4)}`;
+}
+
+/** Celular o tablet (para abrir la app de WhatsApp directo). */
+export function isMobile(): boolean {
+  return typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+}
+
+/** Abre la app de WhatsApp instalada en el celular, con el mensaje escrito (sin pasar por la web). */
+export function waAppLink(phone: string, text: string): string {
+  const n = normalizePhone(phone);
+  const digits = n.ok ? n.digits : phone.replace(/\D/g, '');
+  return `whatsapp://send?${digits ? `phone=${digits}&` : ''}text=${encodeURIComponent(text)}`;
 }
 
 /** Link de WhatsApp. Sin número abre WhatsApp para elegir el chat (el mensaje ya va escrito). */

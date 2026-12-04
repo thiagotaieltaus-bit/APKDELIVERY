@@ -1618,102 +1618,6 @@ button.store-chip:hover {
   font-size: 1.05rem;
 }
 
-/* Datos clave de la cabecera: siempre a la vista, cada uno con su acción */
-.store-info {
-  flex-basis: 100%;
-  display: grid;
-  grid-template-columns: 1fr;
-  margin-top: 0.85rem;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--r-card) * 0.75);
-  overflow: hidden;
-  background: var(--surface);
-}
-.si-row {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  min-height: 52px;
-  padding: 0.45rem 0.75rem;
-  border: 0;
-  border-top: 1px solid var(--border);
-  background: none;
-  color: var(--text);
-  text-decoration: none;
-  text-align: left;
-  font: inherit;
-  font-family: var(--font);
-  cursor: default;
-}
-.si-row:first-child {
-  border-top: 0;
-}
-a.si-row,
-button.si-row {
-  cursor: pointer;
-  transition: background 0.15s;
-}
-a.si-row:hover,
-button.si-row:hover {
-  background: var(--surface-2);
-}
-.si-ic {
-  flex: none;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--brand) 12%, transparent);
-  color: var(--brand);
-}
-.si-ic svg {
-  width: 18px;
-  height: 18px;
-}
-.si-ic.si-wa {
-  background: #25d366;
-  color: #fff;
-}
-.si-txt {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-}
-.si-txt small {
-  font-size: 0.72rem;
-  color: var(--muted);
-  font-weight: 500;
-}
-.si-txt strong {
-  font-size: 0.95rem;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-.si-act {
-  flex: none;
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: var(--brand);
-  border: 1px solid color-mix(in srgb, var(--brand) 35%, transparent);
-  border-radius: var(--r-pill);
-  padding: 0.3rem 0.7rem;
-  white-space: nowrap;
-}
-@media (min-width: 640px) {
-  .store-info {
-    grid-template-columns: 1fr 1fr;
-  }
-  .si-row:nth-child(2) {
-    border-top: 0;
-  }
-  .si-row:nth-child(even) {
-    border-left: 1px solid var(--border);
-  }
-}
-
 /* "Seguir mi pedido": tarjeta con los pasos, como la página de seguimiento */
 .track-cta {
   display: grid;
@@ -1827,4 +1731,11 @@ a.ti-row {
   font-size: 0.8rem;
   color: var(--brand);
   white-space: nowrap;
+}
+a.store-chip {
+  text-decoration: none;
+  cursor: pointer;
+}
+a.store-chip:hover {
+  background: var(--border);
 }

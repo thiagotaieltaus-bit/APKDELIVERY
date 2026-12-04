@@ -36,7 +36,6 @@ await login('owner');
 const before = (await db()).businesses.find((b) => b.slug === 'demo').paidUntil;
 await page.goto(`${BASE}/panel/plan`);
 ok(await vis(page.getByText('Estás al día')), 'Plan y pago muestra el estado de la membresía');
-await page.getByRole('button', { name: 'Pagar por adelantado' }).click();
 await page.getByRole('radio', { name: /3 meses/ }).click();
 ok(await vis(page.getByRole('button', { name: /Pagar \$\s?82\.650 con Mercado Pago/ })), 'el total se calcula por meses con descuento (3 × $29.000 − 5 %)');
 ok(await vis(page.getByText(/ahorrás \$\s?4\.350/)), 'muestra cuánto ahorra');
@@ -53,7 +52,6 @@ await shot('c2-acreditado');
 
 // 2. Pago rechazado en Mercado Pago no acredita
 await page.goto(`${BASE}/panel/plan`);
-await page.getByRole('button', { name: 'Pagar por adelantado' }).click();
 await page.getByRole('button', { name: /con Mercado Pago/ }).click();
 await page.waitForURL(/demo-mercadopago/);
 await page.getByRole('button', { name: 'Simular pago rechazado' }).click();
@@ -62,7 +60,7 @@ ok(await vis(page.getByText('El pago no se completó.')), 'un pago rechazado mue
 ok((await db()).businesses.find((b) => b.slug === 'demo').paidUntil === after, 'el vencimiento no cambió');
 
 // 3. Informar una transferencia con comprobante
-await page.getByRole('button', { name: 'Pagar por adelantado' }).click();
+await page.getByRole('button', { name: 'Prefiero pagar por transferencia' }).click();
 await page.getByRole('button', { name: /Ya transferí/ }).click();
 await page.getByRole('dialog').getByLabel('N° de operación (opcional)').fill('UALA-778');
 await page.getByRole('dialog').locator('input[type=file]').setInputFiles({ name: 'comprobante.png', mimeType: 'image/png', buffer: PNG });
@@ -121,7 +119,7 @@ await m.goto(`${BASE}/demo`);
 await m.getByRole('button', { name: /Producto de ejemplo/ }).click();
 await m.getByRole('button', { name: /Agregar/ }).click();
 await m.getByRole('button', { name: /Ver mi pedido/ }).click();
-await m.getByRole('button', { name: /Continuar/ }).click();
+await m.getByRole('button', { name: /Finalizar pedido|Elegir día y horario/ }).click();
 await m.getByLabel('Nombre').fill('Cliente Link');
 await m.getByLabel('Dirección').fill('Calle 1');
 await m.getByRole('button', { name: /Mercado Pago \/ link/ }).click();
