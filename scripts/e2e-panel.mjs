@@ -56,6 +56,7 @@ await dialog().getByRole('button', { name: 'Seguir editando' }).click();
 ok(await vis(page.getByRole('heading', { name: 'Horarios y datos' })), '"Seguir editando" se queda en la pantalla');
 await page.getByRole('button', { name: 'Guardar cambios' }).click();
 await page.getByRole('button', { name: 'Todo guardado' }).waitFor();
+ok((await page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v6')).businesses.find((b) => b.slug === 'demo').whatsapp)) === '5491100000000', 'y se guarda en el formato de WhatsApp (549 + número)');
 await nav('Inicio').click();
 ok(await vis(page.getByText('Feriado de prueba')), 'el feriado aparece en "Próximos días cerrados"');
 
@@ -63,8 +64,8 @@ ok(await vis(page.getByText('Feriado de prueba')), 'el feriado aparece en "Próx
 await nav('Horarios y datos').click();
 await page.getByLabel('WhatsApp que recibe los pedidos').fill('');
 await page.getByRole('button', { name: 'Guardar cambios' }).click();
-ok(await vis(page.getByText('Guardado. Falta el WhatsApp completo para recibir pedidos')), 'se puede guardar a medias (sin WhatsApp)');
-ok(await vis(page.locator('.bo-nav .count-bubble.alert')), 'el menú marca los pendientes en Inicio (sin carteles en las demás pantallas)');
+ok(await vis(page.getByText('Guardado. Revisá el WhatsApp: sin un número válido no te llegan los pedidos')), 'se puede guardar a medias (sin WhatsApp)');
+ok(await vis(page.locator('.bo-nav .count-bubble.warn')), 'el menú marca los pendientes en Inicio (sin carteles en las demás pantallas)');
 ok(!(await page.locator('.alert.bad', { hasText: /pendiente crítico/ }).count()), 'los pendientes no se arrastran por las demás pantallas');
 await nav('Inicio').click();
 ok(await vis(page.locator('.issue.critical').getByText('Falta el WhatsApp que recibe los pedidos')), 'el inicio lista el pendiente crítico');
@@ -72,7 +73,8 @@ await shot('p3-pendientes');
 await store.goto(`${BASE}/demo`);
 ok(await vis(store.getByText('Esta tienda todavía no recibe pedidos.')), 'sin WhatsApp la tienda no toma pedidos (no se pierden)');
 await nav('Horarios y datos').click();
-await page.getByLabel('WhatsApp que recibe los pedidos').fill('5491100000000');
+await page.getByLabel('WhatsApp que recibe los pedidos').fill('011 15 0000-0000');
+ok(await vis(page.getByText('+54 9 11 0000-0000')), 'el WhatsApp se acepta como lo escriba la gente (con 0 y 15) y muestra cómo queda');
 await page.getByRole('button', { name: 'Guardar cambios' }).click();
 await page.getByRole('button', { name: 'Todo guardado' }).waitFor();
 

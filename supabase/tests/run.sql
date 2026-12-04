@@ -446,3 +446,43 @@ begin
   assert r -> 'order' ->> 'appointment_at' is not null, 'con 2 lugares se toman 2 turnos a la misma hora';
 end $$;
 select 'PRUEBAS 0009-0010 PASARON';
+
+-- 0011: pedidos sin teléfono, turnos con teléfono, seguimiento con dirección
+do $$
+declare
+  v_b uuid;
+  v_p uuid;
+  r jsonb;
+  t jsonb;
+  ok boolean;
+begin
+  insert into public.businesses (slug, name, plan, paid_until, premium_until, whatsapp, address, settings)
+  select 'sin-telefono', 'Sin teléfono', 'premium', public.today_ar() + 30, public.today_ar() + 30, '5491100000000', 'Mitre 10',
+    settings || jsonb_build_object('useHours', false, 'closures', '[]'::jsonb, 'closedOn', null, 'booking', jsonb_build_object('enabled', false),
+      'transferAlias', 'mi.alias', 'paymentMethods', jsonb_build_object('cash', true, 'transfer', true),
+      'delivery', jsonb_build_object('enabled', false, 'pickup', true, 'fee', 0, 'zones', '[]'::jsonb, 'minOrder', 0))
+  from public.businesses where slug = 'comercio-a'
+  returning id into v_b;
+  insert into public.products (business_id, name, price) values (v_b, 'Pancho', 3000) returning id into v_p;
+  r := public.create_order('sin-telefono', jsonb_build_object('customerName','Ana','phone','','fulfillment','pickup','paymentMethod','transfer',
+    'items', jsonb_build_array(jsonb_build_object('productId', v_p, 'quantity', 1))));
+  assert r -> 'order' ->> 'phone' = '', 'un pedido se puede hacer sin teléfono';
+  t := public.track_order(r -> 'order' ->> 'tracking_token');
+  assert t ->> 'address' = 'Mitre 10' and t ->> 'transfer_alias' = 'mi.alias', 'el seguimiento trae la dirección y el alias';
+  begin
+    perform public.create_order('sin-telefono', jsonb_build_object('customerName','Ana','phone','123','fulfillment','pickup','paymentMethod','cash',
+      'items', jsonb_build_array(jsonb_build_object('productId', v_p, 'quantity', 1))));
+    ok := false;
+  exception when others then ok := sqlerrm like 'Escribí un teléfono válido%';
+  end;
+  assert ok, 'un teléfono incompleto se rechaza';
+  begin
+    perform public.create_order('barberia-test', jsonb_build_object('customerName','Sin tel','phone','','paymentMethod','cash',
+      'items', jsonb_build_array(jsonb_build_object('productId', (select id from public.products where name = 'Corte' limit 1), 'quantity', 1)),
+      'appointment', jsonb_build_object('date', public.today_ar() + 2, 'time', '11:00')));
+    ok := false;
+  exception when others then ok := sqlerrm like 'Escribí un teléfono válido%';
+  end;
+  assert ok, 'los turnos piden teléfono';
+end $$;
+select 'PRUEBAS 0011 PASARON';

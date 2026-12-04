@@ -68,7 +68,7 @@ const PREMIUM: Module[] = [
     key: 'tablero',
     label: 'Tablero en vivo',
     slides: [
-      { img: 'tablero', t: 'Todos los pedidos ordenados, en vivo', d: 'Cada pedido es una tarjeta con color según su estado: nuevo, aceptado, en preparación, en camino.', pts: ['Reloj y hora de entrada de cada pedido', 'Barra de demora: verde, amarilla, roja', 'Suena cuando entra uno nuevo', 'Los subís, bajás o borrás cuando quieras'] },
+      { img: 'tablero', t: 'Todos los pedidos ordenados, en vivo', d: 'Cada pedido pasa por cuatro pasos con un toque: nuevo, aceptado, en camino y entregado. El cliente lo ve al instante.', pts: ['Reloj grande y cuánto espera cada pedido', 'Vista Reparto con la dirección y cuánto cobrar', 'Suena cuando entra uno nuevo', 'Casilla de cobrado en cada pedido'] },
     ],
   },
   {

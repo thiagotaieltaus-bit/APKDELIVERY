@@ -19,7 +19,7 @@ const ok = (cond, msg) => {
   if (!cond) throw new Error('FALLÓ: ' + msg);
   console.log('✓', msg);
 };
-const db = (p = m) => p.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v5')));
+const db = (p = m) => p.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v6')));
 
 await m.goto(`${BASE}/`);
 await m.evaluate(() => localStorage.clear());
@@ -35,6 +35,14 @@ await m.getByRole('button', { name: /Volver a Geskko/ }).click();
 ok(await vis(m.getByRole('heading', { name: /Gestioná tus pedidos/ })), '"Volver a Geskko" regresa a la página principal');
 await m.goto(`${BASE}/pizzeria-demo`);
 ok(!(await m.getByRole('button', { name: /Volver a Geskko/ }).count()), 'entrando directo por el link no aparece el botón');
+
+// ---------- Datos clave arriba y barra de búsqueda/carrito ----------
+ok(await vis(m.locator('.si-row', { hasText: 'WhatsApp' })), 'la cabecera muestra el WhatsApp del local');
+ok(await vis(m.locator('.si-row', { hasText: 'Alias para transferir' })), 'y el alias para transferir');
+ok(await vis(m.locator('.si-row', { hasText: 'Av. Corrientes 1234' })), 'y la dirección con el mapa');
+const tools = await m.locator('.store-tools').boundingBox();
+const tabs = await m.locator('.cat-tabs').boundingBox();
+ok(tools && tabs && tools.y + tools.height <= tabs.y + 1, 'el buscador y el carrito están en otra fila, no encima de las categorías');
 
 // ---------- Promos: tachado y subtotal al sumar cantidad ----------
 await m.getByRole('button', { name: 'Carrito vacío' }).click();
@@ -112,7 +120,7 @@ ok(await vis(page.getByText('Duración del turno')), 'cada servicio tiene su dur
 await page.keyboard.press('Escape');
 await page.locator('.bo-nav').getByRole('link', { name: 'Horarios y datos' }).click();
 ok(await vis(page.getByRole('heading', { name: 'Turnos' })), 'Horarios y datos tiene la sección de turnos');
-ok(await vis(page.getByRole('heading', { name: 'Carteles de la cabecera' })), 'y los interruptores de los carteles de la cabecera');
+ok(await vis(page.getByRole('heading', { name: 'Datos de la cabecera' })), 'y los interruptores de los datos de la cabecera');
 
 // Interruptor abrir/cerrar en la barra de arriba
 const sw = page.locator('.bo-top .open-switch');

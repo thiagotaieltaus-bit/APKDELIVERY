@@ -47,11 +47,33 @@ export function LivePreview({ slug, patch, compact, focusId }: { slug: string; p
         </a>
       </div>
       <div className={`phone-frame ${compact ? 'sm' : ''}`}>
-        <iframe ref={ref} title="Vista previa de la tienda" src={`/${slug}?preview=1`} />
+        <PhoneScreen>
+          <iframe ref={ref} title="Vista previa de la tienda" src={`/${slug}?preview=1`} />
+        </PhoneScreen>
       </div>
       <p className="muted xs" style={{ margin: 0, textAlign: 'center' }}>
         Los cambios se ven acá al instante. Se publican cuando tocás <strong>Guardar</strong>.
       </p>
+    </div>
+  );
+}
+
+/** Ancho real de un celular: la tienda se dibuja igual que en el teléfono del cliente y se achica para entrar. */
+export const PHONE_WIDTH = 390;
+export function PhoneScreen({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: PHONE_WIDTH, h: 760 });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth || PHONE_WIDTH, h: el.clientHeight || 760 }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const k = size.w / PHONE_WIDTH;
+  return (
+    <div className="phone-screen" ref={box}>
+      <div style={{ width: PHONE_WIDTH, height: size.h / k, transform: `scale(${k})`, transformOrigin: '0 0' }}>{children}</div>
     </div>
   );
 }

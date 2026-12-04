@@ -1,6 +1,6 @@
 // Pendientes de configuración de una tienda. Se puede guardar a medias: esta
 // lista muestra lo que falta para que la tienda funcione bien.
-import { hasPremium } from './domain';
+import { hasPremium, normalizePhone } from './domain';
 import type { Business, Product } from './types';
 
 export interface SetupIssue {
@@ -13,7 +13,7 @@ export interface SetupIssue {
 }
 
 export function waReady(whatsapp: string): boolean {
-  return whatsapp.replace(/\D/g, '').length >= 10;
+  return normalizePhone(whatsapp).ok;
 }
 
 export function setupIssues(b: Business, products: Product[] | null): SetupIssue[] {
@@ -21,7 +21,7 @@ export function setupIssues(b: Business, products: Product[] | null): SetupIssue
   const out: SetupIssue[] = [];
   const add = (id: string, critical: boolean, label: string, detail: string, to: string) => out.push({ id, critical, label, detail, to });
 
-  if (!waReady(b.whatsapp)) add('wa', true, 'Falta el WhatsApp que recibe los pedidos', 'Sin un número completo (con código de país) la tienda no puede recibir pedidos.', '/panel/tienda');
+  if (!waReady(b.whatsapp)) add('wa', true, 'Falta el WhatsApp que recibe los pedidos', 'Sin un número de WhatsApp válido la tienda no puede recibir pedidos.', '/panel/tienda');
   if (products && !products.some((p) => p.active)) add('products', true, 'No hay productos visibles', 'Cargá al menos un producto para que la tienda muestre algo.', '/panel/productos');
   if (!Object.values(s.paymentMethods).some(Boolean)) add('pay', true, 'No hay medios de pago activos', 'Elegí al menos uno: efectivo, transferencia, link o tarjeta.', '/panel/tienda');
   if (!s.delivery.enabled && !s.delivery.pickup) add('delivery', true, 'No hay envío ni retiro', 'Activá envíos, retiro en el local o ambos.', '/panel/tienda');

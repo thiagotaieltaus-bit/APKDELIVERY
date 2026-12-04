@@ -102,7 +102,7 @@ export interface DeliveryZone {
 
 export type FieldMode = 'off' | 'optional' | 'required';
 
-export type HeaderInfoKey = 'hours' | 'delivery' | 'pickup' | 'address' | 'instagram';
+export type HeaderInfoKey = 'whatsapp' | 'address' | 'alias' | 'hours' | 'delivery' | 'pickup' | 'instagram';
 
 export type PaymentMethodKey = 'cash' | 'transfer' | 'mercadopago' | 'card';
 
@@ -399,6 +399,9 @@ export interface TrackedOrder {
   businessSlug: string;
   whatsapp: string;
   theme: Theme;
+  /** Dirección del local y alias para transferir (para mostrarlos en el seguimiento). */
+  address?: string;
+  transferAlias?: string;
 }
 
 export interface NewBusinessInput {

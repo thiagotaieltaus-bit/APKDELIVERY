@@ -17,7 +17,7 @@ const ok = (cond, msg) => {
   if (!cond) throw new Error('FALLÓ: ' + msg);
   console.log('✓', msg);
 };
-const db = () => page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v5')));
+const db = () => page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v6')));
 // PNG de 1x1 para simular la captura del comprobante
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
@@ -123,7 +123,6 @@ await m.getByRole('button', { name: /Agregar/ }).click();
 await m.getByRole('button', { name: /Ver mi pedido/ }).click();
 await m.getByRole('button', { name: /Continuar/ }).click();
 await m.getByLabel('Nombre').fill('Cliente Link');
-await m.getByLabel('Teléfono (WhatsApp)').fill('11 4444 5555');
 await m.getByLabel('Dirección').fill('Calle 1');
 await m.getByRole('button', { name: /Mercado Pago \/ link/ }).click();
 ok(await vis(m.getByText('Al confirmar te mostramos el link de pago')), 'el cliente ve que puede pagar con link');

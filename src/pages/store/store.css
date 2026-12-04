@@ -191,18 +191,14 @@ button.store-chip:hover {
   box-shadow: 0 6px 18px -12px rgb(15 23 42 / 0.35);
   border-bottom: 1px solid var(--border);
 }
-.store-nav-inner {
-  display: flex;
-  gap: 0.6rem;
-  align-items: center;
-}
 .cat-tabs {
   display: flex;
   gap: 0.4rem;
   overflow-x: auto;
   scrollbar-width: none;
-  flex: 1;
   min-width: 0;
+  margin: 0.55rem -16px 0;
+  padding: 0 16px;
   scroll-behavior: smooth;
 }
 .cat-tabs::-webkit-scrollbar {
@@ -238,53 +234,43 @@ button.store-chip:hover {
   border-color: var(--brand2);
   color: #fff;
 }
+.store-tools {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
 .store-search {
   position: relative;
-  width: 210px;
-  flex-shrink: 0;
+  flex: 1;
+  min-width: 0;
 }
 .store-search .input {
-  height: 36px;
-  border-radius: 999px;
-  padding-left: 2.1rem;
+  height: 42px;
+  border-radius: var(--r-pill);
+  padding-left: 2.3rem;
+  padding-right: 2.4rem;
   font-family: var(--font);
+  background: var(--surface);
 }
-.store-search svg {
+.store-search > svg {
   position: absolute;
-  left: 0.7rem;
+  left: 0.8rem;
   top: 50%;
   transform: translateY(-50%);
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
   color: var(--faint);
+  pointer-events: none;
 }
-@media (max-width: 640px) {
-  .store-search {
-    width: 40px;
-    transition: width 0.25s var(--ease);
-  }
-  .store-search.open {
-    width: 100%;
-  }
-  .store-search:not(.open) .input {
-    padding: 0;
-    color: transparent;
-    cursor: pointer;
-  }
-  .store-search:not(.open) .input::placeholder {
-    color: transparent;
-  }
-  .store-search:not(.open) svg {
-    left: 50%;
-    transform: translate(-50%, -50%);
-  }
-  .store-nav-inner:has(.store-search.open) .cat-tabs {
-    display: none;
-  }
+.store-search .btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
 }
 
 .store-section {
-  scroll-margin-top: 70px;
+  scroll-margin-top: 120px;
   margin: 1.1rem 0 1.6rem;
 }
 .store-section h2 {
@@ -940,14 +926,14 @@ button.store-chip:hover {
 .track-progress {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   margin: 1.4rem 0 0.4rem;
 }
 .track-progress .rail {
   position: absolute;
-  left: 10%;
-  right: 10%;
-  top: 17px;
+  left: 12.5%;
+  right: 12.5%;
+  top: 18px;
   height: 4px;
   border-radius: 4px;
   background: var(--track);
@@ -1449,10 +1435,12 @@ button.store-chip:hover {
 .nav-cart {
   position: relative;
   flex: none;
-  display: grid;
-  place-items: center;
-  width: 42px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.95rem 0 0.8rem;
   height: 42px;
+  font: 700 0.86rem var(--font);
   border-radius: var(--r-pill);
   border: 1px solid var(--border);
   background: var(--surface);
@@ -1628,4 +1616,215 @@ button.store-chip:hover {
 }
 .track-turno strong {
   font-size: 1.05rem;
+}
+
+/* Datos clave de la cabecera: siempre a la vista, cada uno con su acción */
+.store-info {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: 1fr;
+  margin-top: 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--r-card) * 0.75);
+  overflow: hidden;
+  background: var(--surface);
+}
+.si-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 52px;
+  padding: 0.45rem 0.75rem;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  text-decoration: none;
+  text-align: left;
+  font: inherit;
+  font-family: var(--font);
+  cursor: default;
+}
+.si-row:first-child {
+  border-top: 0;
+}
+a.si-row,
+button.si-row {
+  cursor: pointer;
+  transition: background 0.15s;
+}
+a.si-row:hover,
+button.si-row:hover {
+  background: var(--surface-2);
+}
+.si-ic {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  color: var(--brand);
+}
+.si-ic svg {
+  width: 18px;
+  height: 18px;
+}
+.si-ic.si-wa {
+  background: #25d366;
+  color: #fff;
+}
+.si-txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.si-txt small {
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+.si-txt strong {
+  font-size: 0.95rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.si-act {
+  flex: none;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--brand);
+  border: 1px solid color-mix(in srgb, var(--brand) 35%, transparent);
+  border-radius: var(--r-pill);
+  padding: 0.3rem 0.7rem;
+  white-space: nowrap;
+}
+@media (min-width: 640px) {
+  .store-info {
+    grid-template-columns: 1fr 1fr;
+  }
+  .si-row:nth-child(2) {
+    border-top: 0;
+  }
+  .si-row:nth-child(even) {
+    border-left: 1px solid var(--border);
+  }
+}
+
+/* "Seguir mi pedido": tarjeta con los pasos, como la página de seguimiento */
+.track-cta {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: 'txt go' 'steps go';
+  gap: 0.6rem 0.8rem;
+  align-items: center;
+  padding: 0.95rem 1rem;
+  border-radius: var(--r-card);
+  border: 2px solid var(--text);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  text-align: left;
+  font-family: var(--font);
+  box-shadow: 0 3px 0 var(--text);
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.track-cta:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--text);
+}
+.tc-txt {
+  grid-area: txt;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tc-txt strong {
+  font-size: 1.05rem;
+}
+.tc-txt small {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.tc-steps {
+  grid-area: steps;
+  display: flex;
+  align-items: center;
+}
+.tc-steps i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--text);
+  background: var(--surface);
+  flex: none;
+}
+.tc-steps i.on {
+  background: var(--brand);
+}
+.tc-steps b {
+  flex: 1;
+  height: 2px;
+  background: var(--text);
+  opacity: 0.25;
+}
+.tc-go {
+  grid-area: go;
+  width: 22px;
+  height: 22px;
+}
+
+/* Seguimiento: dónde llega o dónde se retira, y el alias si falta pagar */
+.track-info {
+  display: grid;
+  gap: 8px;
+  margin-top: 1rem;
+}
+.ti-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  text-decoration: none;
+  text-align: left;
+  font: inherit;
+  font-family: var(--font);
+  width: 100%;
+}
+button.ti-row,
+a.ti-row {
+  cursor: pointer;
+}
+.ti-row > svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--brand);
+}
+.ti-row span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ti-row small {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.ti-row strong {
+  overflow-wrap: anywhere;
+}
+.ti-row em {
+  font-style: normal;
+  font-weight: 700;
+  font-size: 0.8rem;
+  color: var(--brand);
+  white-space: nowrap;
 }

@@ -244,7 +244,7 @@ export function createSupabaseApi(url: string, anonKey: string): Api {
     async trackOrder(token) {
       const data = check(await sb.rpc('track_order', { p_token: token })) as Row | null;
       if (!data) return null;
-      return { order: toOrder(data.order), businessName: data.business_name, businessSlug: data.business_slug, whatsapp: data.whatsapp, theme: { ...BASE_THEME, ...data.theme } };
+      return { order: toOrder(data.order), businessName: data.business_name, businessSlug: data.business_slug, whatsapp: data.whatsapp, theme: { ...BASE_THEME, ...data.theme }, address: data.address ?? '', transferAlias: data.transfer_alias ?? '' };
     },
 
     async getBusiness(id) {

@@ -106,7 +106,7 @@ fs.mkdirSync(TMP, { recursive: true });
   await p.keyboard.press('Escape');
 
   await go('/panel/pedidos');
-  await top('.status-legend');
+  await top('.ob-board');
   await snap('tablero');
   await p.getByRole('tab', { name: 'Cocina' }).click().catch(() => {});
   await p.waitForTimeout(800);
@@ -128,7 +128,7 @@ fs.mkdirSync(TMP, { recursive: true });
   await snap('ventas');
 
   const token = await p.evaluate(() => {
-    const d = JSON.parse(localStorage.getItem('pp_demo_db_v5'));
+    const d = JSON.parse(localStorage.getItem('pp_demo_db_v6'));
     const biz = d.businesses.find((x) => x.slug === 'pizzeria-demo');
     return d.orders.find((o) => o.businessId === biz.id && o.status === 'on_the_way').trackingToken;
   });

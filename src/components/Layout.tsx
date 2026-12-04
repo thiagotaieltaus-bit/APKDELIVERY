@@ -72,7 +72,7 @@ export function BackOffice({
                 <NavLink to={{ pathname: n.to, search: loc.search }} end={n.end}>
                   {n.icon}
                   <span className="truncate">{n.label}</span>
-                  {!!n.count && <span className={`count-bubble${n.alert ? ' alert' : ''}`} title={n.alert ? 'Pendientes importantes' : undefined}>{n.count}</span>}
+                  {!!n.count && <span className={`count-bubble${n.alert ? ' warn' : ''}`} title={n.alert ? 'Pendientes importantes' : undefined}>{n.count}</span>}
                 </NavLink>
               </div>
             ))}

@@ -7,7 +7,8 @@ import { PageHead } from '../../components/Layout';
 import { WithPreview } from '../../components/LivePreview';
 import { Help, HelpNote } from '../../components/Help';
 import { Button, Field, Switch, useToast } from '../../components/ui';
-import { DAY_NAMES, DEFAULT_MESSAGES, PAYMENT_LABEL, formatDayMonth, isOpenNow, orderStatusLabel, todayISO, uid, instagramUrl } from '../../lib/domain';
+import { DAY_NAMES, DEFAULT_MESSAGES, PAYMENT_LABEL, formatDayMonth, isOpenNow, orderStatusLabel, todayISO, uid, instagramUrl, normalizePhone, prettyPhone } from '../../lib/domain';
+import { PhoneCheck } from '../../components/WhatsApp';
 import type { BookingSettings, BusinessSettings, FieldMode, HeaderInfoKey, OrderStatus, PaymentMethodKey } from '../../lib/types';
 import { usePanel } from './Panel';
 import { bookingOf } from '../../lib/booking';
@@ -15,12 +16,12 @@ import { bookingOf } from '../../lib/booking';
 export default function StoreSettings() {
   const { business: b, setBusiness, premium, refresh } = usePanel();
   const toast = useToast();
-  const [info, setInfo] = useState({ name: b.name, tagline: b.tagline, whatsapp: b.whatsapp, address: b.address, instagram: b.instagram });
+  const [info, setInfo] = useState({ name: b.name, tagline: b.tagline, whatsapp: prettyPhone(b.whatsapp), address: b.address, instagram: b.instagram });
   const [s, setS] = useState<BusinessSettings>(structuredClone(b.settings));
   const [busy, setBusy] = useState(false);
   const bk = bookingOf(s);
   const setBk = (patch: Partial<BookingSettings>) => setS({ ...s, booking: { ...bk, ...patch } });
-  const baseline = JSON.stringify({ info: { name: b.name, tagline: b.tagline, whatsapp: b.whatsapp, address: b.address, instagram: b.instagram }, s: { ...b.settings, closedOn: null, closedReason: '', openOn: null } });
+  const baseline = JSON.stringify({ info: { name: b.name, tagline: b.tagline, whatsapp: prettyPhone(b.whatsapp), address: b.address, instagram: b.instagram }, s: { ...b.settings, closedOn: null, closedReason: '', openOn: null } });
   const dirty = JSON.stringify({ info, s: { ...s, closedOn: null, closedReason: '', openOn: null } }) !== baseline;
   useUnsavedChanges(dirty);
 
@@ -30,13 +31,13 @@ export default function StoreSettings() {
     setBusy(true);
     try {
       const closures = (s.closures ?? []).filter((c) => c.date).sort((x, y) => x.date.localeCompare(y.date));
-      const upd = await api.updateBusiness(b.id, { ...info, instagram: instagramUrl(info.instagram) ? '@' + instagramUrl(info.instagram).split('/').pop() : info.instagram.trim(), settings: { ...s, closures, closedOn: b.settings.closedOn, closedReason: b.settings.closedReason ?? '', openOn: b.settings.openOn ?? null, promotions: b.settings.promotions ?? [] } });
+      const wa = normalizePhone(info.whatsapp);
+      const upd = await api.updateBusiness(b.id, { ...info, whatsapp: wa.ok ? wa.digits : info.whatsapp.trim(), instagram: instagramUrl(info.instagram) ? '@' + instagramUrl(info.instagram).split('/').pop() : info.instagram.trim(), settings: { ...s, closures, closedOn: b.settings.closedOn, closedReason: b.settings.closedReason ?? '', openOn: b.settings.openOn ?? null, promotions: b.settings.promotions ?? [] } });
       setBusiness(upd);
-      setInfo((x) => ({ ...x, instagram: upd.instagram }));
+      setInfo((x) => ({ ...x, instagram: upd.instagram, whatsapp: prettyPhone(upd.whatsapp) }));
       setS(structuredClone(upd.settings));
       refresh();
-      const waOk = info.whatsapp.replace(/\D/g, '').length >= 10;
-      toast(waOk ? 'Cambios guardados' : 'Guardado. Falta el WhatsApp completo para recibir pedidos', waOk ? 'ok' : 'bad');
+      toast(wa.ok ? 'Cambios guardados' : 'Guardado. Revisá el WhatsApp: sin un número válido no te llegan los pedidos', wa.ok ? 'ok' : 'bad');
     } catch (e) {
       toast((e as Error).message, 'bad');
     } finally {
@@ -46,7 +47,10 @@ export default function StoreSettings() {
 
   const setDay = (d: number, patch: Partial<BusinessSettings['hours'][string]>) => setS((x) => ({ ...x, hours: { ...x.hours, [d]: { ...x.hours[String(d)], ...patch } } }));
 
-  const preview = useMemo(() => ({ business: { ...info, settings: s } }), [info, s]);
+  const preview = useMemo(() => {
+    const wa = normalizePhone(info.whatsapp);
+    return { business: { ...info, whatsapp: wa.ok ? wa.digits : info.whatsapp, settings: s } };
+  }, [info, s]);
 
   return (
     <>
@@ -79,8 +83,8 @@ export default function StoreSettings() {
             <Field label="Nombre">
               <input className="input" value={info.name} onChange={(e) => setInfo({ ...info, name: e.target.value })} />
             </Field>
-            <Field label="WhatsApp que recibe los pedidos" hint="Con código de país, sin 0 ni 15. Ej: 5491123456789">
-              <input className="input" inputMode="tel" value={info.whatsapp} onChange={(e) => setInfo({ ...info, whatsapp: e.target.value })} />
+            <Field label="WhatsApp que recibe los pedidos" hint={<PhoneCheck value={info.whatsapp} />}>
+              <input className="input" inputMode="tel" placeholder="Ej: 11 2345 6789" value={info.whatsapp} onChange={(e) => setInfo({ ...info, whatsapp: e.target.value })} />
             </Field>
           </div>
           <Field label="Frase de portada" hint="Aparece debajo del nombre, arriba de todo en tu tienda.">
@@ -91,11 +95,11 @@ export default function StoreSettings() {
               <input className="input" value={info.address} onChange={(e) => setInfo({ ...info, address: e.target.value })} />
             </Field>
             <Field
-              label="Instagram (aparece el logo en tu tienda)"
+              label="Instagram"
               hint={
                 info.instagram.trim()
                   ? instagramUrl(info.instagram)
-                    ? `Al tocar el logo se abre ${instagramUrl(info.instagram).replace('https://', '')}`
+                    ? `Se ve en la cabecera de tu tienda y abre ${instagramUrl(info.instagram).replace('https://', '')}`
                     : 'Escribí tu usuario (ej. @tucomercio) o pegá el link de tu perfil.'
                   : 'Pegá el link de tu perfil o escribí tu usuario.'
               }
@@ -114,15 +118,17 @@ export default function StoreSettings() {
         </section>
 
         <section className="card stack anim-in" style={{ '--i': 1 } as React.CSSProperties}>
-          <SectionHead icon={<Eye />} tone="blue" title="Carteles de la cabecera" help="Son los datos que se ven debajo del nombre de tu tienda. Apagá los que no quieras mostrar: la información sigue guardada." />
+          <SectionHead icon={<Eye />} tone="blue" title="Datos de la cabecera" help="Son los datos que se ven arriba de todo en tu tienda, debajo del nombre, para que el cliente no tenga que buscarlos. Apagá los que no quieras mostrar: la información sigue guardada." />
           <div className="header-toggles">
             {(
               [
-                ['hours', 'Horarios', 'Botón para ver los horarios de la semana'],
+                ['whatsapp', 'WhatsApp', 'Tu número, para escribirte con un toque'],
+                ['address', 'Dirección', 'Con el botón para abrir el mapa'],
+                ['alias', 'Alias para transferir', 'Con el botón para copiarlo'],
+                ['hours', 'Horario de hoy', 'Y el botón para ver toda la semana'],
                 ['delivery', 'Envío', 'Si hacés envíos y su costo'],
                 ['pickup', 'Retiro en el local', 'Si se puede pasar a buscar'],
-                ['address', 'Dirección', 'La dirección de tu local'],
-                ['instagram', 'Instagram', 'El logo que lleva a tu perfil'],
+                ['instagram', 'Instagram', 'Tu usuario, que lleva a tu perfil'],
               ] as [HeaderInfoKey, string, string][]
             ).map(([k, label, hint]) => (
               <div key={k} className="header-toggle">
@@ -384,7 +390,7 @@ export default function StoreSettings() {
             <p className="muted small" style={{ margin: 0 }}>
               Se usan en el panel de pedidos al cambiar de estado. Podés usar {'{nombre}'}, {'{numero}'}, {'{comercio}'}, {'{total}'} y {'{seguimiento}'}.
             </p>
-            {(['accepted', 'preparing', 'on_the_way', 'delivered', 'cancelled'] as OrderStatus[]).map((st) => (
+            {(['accepted', 'on_the_way', 'delivered', 'cancelled'] as OrderStatus[]).map((st) => (
               <Field key={st} label={orderStatusLabel(st)}>
                 <textarea className="input" style={{ minHeight: 60 }} value={s.messages[st] ?? DEFAULT_MESSAGES[st] ?? ''} onChange={(e) => setS({ ...s, messages: { ...s.messages, [st]: e.target.value } })} />
               </Field>

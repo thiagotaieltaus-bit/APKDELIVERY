@@ -44,7 +44,7 @@ ok(await vis(page.getByText('Ley 25.326')), 'página de privacidad con la Ley 25
 await page.goto(`${BASE}/login`);
 await page.getByRole('button', { name: /administrador/ }).click();
 await page.getByRole('heading', { name: 'Para vos hoy' }).waitFor();
-const bizId = await page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v5')).businesses.find((b) => b.slug === 'pizzeria-demo').id);
+const bizId = await page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v6')).businesses.find((b) => b.slug === 'pizzeria-demo').id);
 await page.goto(`${BASE}/panel/apariencia?b=${bizId}`);
 await page.getByRole('heading', { name: 'Apariencia' }).waitFor();
 await preview().locator('.store-card h1').waitFor();

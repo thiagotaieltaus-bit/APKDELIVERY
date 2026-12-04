@@ -6,6 +6,7 @@ import type {
   AppliedPromo,
   Business,
   BusinessSettings,
+  HeaderInfoKey,
   Order,
   OrderInput,
   OrderItem,
@@ -91,7 +92,9 @@ export const STATE_LABEL: Record<AccessState, string> = {
   cancelled: 'Baja',
 };
 
-export const ORDER_FLOW: OrderStatus[] = ['new', 'accepted', 'preparing', 'on_the_way', 'delivered'];
+/** Estados de un pedido, en orden. "En preparación" ya no se usa: cuenta como Aceptado. */
+export const ORDER_FLOW: OrderStatus[] = ['new', 'accepted', 'on_the_way', 'delivered'];
+export const flowStatus = (s: OrderStatus): OrderStatus => (s === 'preparing' ? 'accepted' : s);
 
 export function orderStatusLabel(s: OrderStatus, fulfillment: 'delivery' | 'pickup' = 'delivery'): string {
   switch (s) {
@@ -100,7 +103,7 @@ export function orderStatusLabel(s: OrderStatus, fulfillment: 'delivery' | 'pick
     case 'accepted':
       return 'Aceptado';
     case 'preparing':
-      return 'En preparación';
+      return 'Aceptado';
     case 'on_the_way':
       return fulfillment === 'pickup' ? 'Listo para retirar' : 'En camino';
     case 'delivered':
@@ -192,6 +195,9 @@ export function isOpenNow(settings: BusinessSettings, now: Date = new Date()): b
   }
   return false;
 }
+
+/** Datos de la cabecera de la tienda que se ven si el comercio no los apagó. */
+export const HEADER_DEFAULTS: Record<HeaderInfoKey, boolean> = { whatsapp: true, address: true, alias: true, hours: true, delivery: true, pickup: true, instagram: true };
 
 export function hoursSummary(settings: BusinessSettings, weekday: number): string {
   const d = settings.hours[String(weekday)];
@@ -402,7 +408,9 @@ export function priceOrder(products: Product[], settings: BusinessSettings, inpu
 /** Validación de datos del cliente (la misma corre en el servidor). */
 export function validateCustomer(settings: BusinessSettings, input: OrderInput): void {
   if (input.customerName.trim().length < 2) throw new OrderError('Escribí tu nombre.');
-  if (input.phone.replace(/\D/g, '').length < 8) throw new OrderError('Escribí un teléfono válido.');
+  // Los pedidos se mandan desde el WhatsApp del cliente: el teléfono solo se pide para los turnos.
+  const digits = input.phone.replace(/\D/g, '');
+  if (settings.booking?.enabled ? digits.length < 8 : digits.length > 0 && digits.length < 8) throw new OrderError('Escribí un teléfono válido.');
   if (settings.booking?.enabled) {
     if (!input.appointment?.date || !input.appointment.time) throw new OrderError('Elegí el día y el horario del turno.');
   } else if (input.fulfillment === 'delivery' && input.address.trim().length < 4) throw new OrderError('Escribí la dirección de entrega.');
@@ -429,8 +437,49 @@ export function instagramUser(v: string): string {
   return u ? u.split('/').pop()! : '';
 }
 
+/**
+ * Celular para WhatsApp. Acepta como lo escriba la gente: "11 2345-6789", "011 15 2345 6789",
+ * "+54 9 11 2345 6789", "(0351) 15-456-7890"... y lo deja como lo necesita WhatsApp (549 + 10 dígitos).
+ * Los números de otros países (con + y otro código) quedan como están.
+ */
+export function normalizePhone(raw: string): { digits: string; ok: boolean; error?: string } {
+  const t = raw.trim();
+  let d = t.replace(/\D/g, '');
+  if (!d) return { digits: '', ok: false, error: 'Escribí el número.' };
+  if (d.startsWith('00')) d = d.slice(2);
+  const intl = /^\+|^00/.test(t);
+  if (d.startsWith('54') && (intl || d.length >= 12)) {
+    d = d.slice(2);
+    if (d.startsWith('9')) d = d.slice(1);
+  } else if (intl) {
+    return d.length >= 8 && d.length <= 15 ? { digits: d, ok: true } : { digits: d, ok: false, error: 'Revisá el número: parece incompleto.' };
+  }
+  if (d.startsWith('0')) d = d.slice(1);
+  // Con el 15 después de la característica: 11 15 2345 6789, 351 15 456 7890, 2966 15 12 3456
+  if (d.length === 12) {
+    const areas = d.startsWith('11') ? [2] : [3, 4, 2];
+    const a = areas.find((n) => d.slice(n, n + 2) === '15');
+    if (a) d = d.slice(0, a) + d.slice(a + 2);
+  }
+  if (d.length === 10) return { digits: `549${d}`, ok: true };
+  if (d.length < 10) return { digits: d, ok: false, error: d.length <= 8 ? 'Falta la característica (por ejemplo 11 para Buenos Aires o 351 para Córdoba).' : 'Le falta un número: revisalo.' };
+  return { digits: d, ok: false, error: 'Tiene números de más: revisalo.' };
+}
+
+/** "+54 9 11 2345-6789" a partir de lo que devuelve normalizePhone. */
+export function prettyPhone(raw: string): string {
+  const n = normalizePhone(raw);
+  if (!n.ok) return raw.trim();
+  if (!n.digits.startsWith('549')) return `+${n.digits}`;
+  const r = n.digits.slice(3);
+  const area = r.startsWith('11') ? 2 : 3;
+  return `+54 9 ${r.slice(0, area)} ${r.slice(area, -4)}-${r.slice(-4)}`;
+}
+
+/** Link de WhatsApp. Sin número abre WhatsApp para elegir el chat (el mensaje ya va escrito). */
 export function waLink(phone: string, text: string): string {
-  const digits = phone.replace(/\D/g, '');
+  const n = normalizePhone(phone);
+  const digits = n.ok ? n.digits : phone.replace(/\D/g, '');
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
 
@@ -468,7 +517,7 @@ export function orderWhatsAppText(business: Business, order: Order, premium: boo
   lines.push(`*Total: ${money(order.total)}*`);
   lines.push('');
   lines.push(`Nombre: ${order.customerName}`);
-  lines.push(`Teléfono: ${order.phone}`);
+  if (order.phone.trim()) lines.push(`Teléfono: ${order.phone}`);
   if (!appt) lines.push(order.fulfillment === 'delivery' ? `Entrega: ${order.address}` : 'Retiro en el local');
   if (order.timeSlot) lines.push(`Horario: ${order.timeSlot}`);
   lines.push(`Pago: ${PAYMENT_LABEL[order.paymentMethod]}`);

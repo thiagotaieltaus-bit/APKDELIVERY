@@ -1,10 +1,10 @@
-import { Bike, CalendarDays, Check, ChefHat, ClipboardCheck, MessageCircle, PackageCheck, PackageSearch, Store as StoreIcon, XCircle } from 'lucide-react';
-import { useEffect } from 'react';
+import { Bike, CalendarDays, Check, ClipboardCheck, Copy, MapPin, MessageCircle, PackageCheck, PackageSearch, Store as StoreIcon, XCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api';
 import { ScooterArt } from '../../components/Illustrations';
 import { formatTime, timeAgo, useAsync, useNow } from '../../components/ui';
-import { ORDER_FLOW, PAYMENT_LABEL, money, orderStatusLabel, turnoLabel, waLink } from '../../lib/domain';
+import { ORDER_FLOW, PAYMENT_LABEL, flowStatus, money, orderStatusLabel, turnoLabel, waLink } from '../../lib/domain';
 import type { OrderStatus } from '../../lib/types';
 import { themeClass, themeStyle } from './theme';
 import './store.css';
@@ -23,6 +23,7 @@ export default function TrackingPage() {
   const { token = '', slug = '' } = useParams();
   const { data, loading, reload } = useAsync(() => api.trackOrder(token), [token]);
   const now = useNow(10000);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     reload();
@@ -47,8 +48,9 @@ export default function TrackingPage() {
       </div>
     );
   const o = data.order;
-  const idx = ORDER_FLOW.indexOf(o.status);
-  const icons = [ClipboardCheck, Check, ChefHat, o.fulfillment === 'pickup' ? StoreIcon : Bike, PackageCheck];
+  const idx = ORDER_FLOW.indexOf(flowStatus(o.status));
+  const icons = [ClipboardCheck, Check, o.fulfillment === 'pickup' ? StoreIcon : Bike, PackageCheck];
+  const stepLabel = (st: typeof o.status) => (st === 'new' ? 'Recibido' : orderStatusLabel(st, o.fulfillment));
   const turno = o.appointmentAt ? turnoLabel(o.appointmentAt, o.appointmentMin ?? 0) : '';
   const headline = turno
     ? o.status === 'cancelled'
@@ -112,12 +114,58 @@ export default function TrackingPage() {
                       <div className="ic">
                         <Ico />
                       </div>
-                      {orderStatusLabel(s, o.fulfillment)}
+                      {stepLabel(s)}
                     </div>
                   );
                 })}
               </div>
             </>
+          )}
+          {o.status !== 'cancelled' && (
+            <div className="track-info">
+              {!turno && o.fulfillment === 'delivery' ? (
+                <div className="ti-row">
+                  <MapPin />
+                  <span>
+                    <small>Lo llevamos a</small>
+                    <strong>{o.address}</strong>
+                  </span>
+                </div>
+              ) : (
+                data.address && (
+                  <a className="ti-row" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(data.address)}`} target="_blank" rel="noreferrer">
+                    <StoreIcon />
+                    <span>
+                      <small>{turno ? 'Te esperamos en' : 'Lo retirás en'}</small>
+                      <strong>{data.address}</strong>
+                    </span>
+                    <em>Cómo llegar</em>
+                  </a>
+                )
+              )}
+              {o.paymentMethod === 'transfer' && !o.paid && data.transferAlias && (
+                <button
+                  type="button"
+                  className="ti-row"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(data.transferAlias!);
+                    } catch {
+                      /* sin portapapeles */
+                    }
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1800);
+                  }}
+                >
+                  <Copy />
+                  <span>
+                    <small>Transferí {money(o.total)} al alias</small>
+                    <strong>{data.transferAlias}</strong>
+                  </span>
+                  <em>{copied ? 'Copiado ✓' : 'Copiar'}</em>
+                </button>
+              )}
+            </div>
           )}
           <div className="divider" style={{ margin: '1rem 0' }} />
           <div className="stack small" style={{ gap: 6, fontFamily: 'var(--font)' }}>
@@ -147,7 +195,7 @@ export default function TrackingPage() {
               <span className="tabular">{money(o.total)}</span>
             </div>
             <div className="row muted" style={{ marginTop: 6 }}>
-              <span className="chip">{turno ? 'En el local' : o.fulfillment === 'delivery' ? `Entrega en ${o.address}` : 'Retiro en el local'}</span>
+              <span className="chip">{turno ? 'En el local' : o.fulfillment === 'delivery' ? 'Envío a domicilio' : 'Retiro en el local'}</span>
               <span className="chip">{PAYMENT_LABEL[o.paymentMethod]}</span>
               {o.paid && <span className="badge ok">Pagado</span>}
               <span className="chip">Pedido a las {formatTime(o.createdAt)}</span>

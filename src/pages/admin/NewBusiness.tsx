@@ -7,7 +7,8 @@ import { HelpNote } from '../../components/Help';
 import { OwnerSetupError } from '../../api/api';
 import { PageHead } from '../../components/Layout';
 import { Button, Field, useAsync, useToast } from '../../components/ui';
-import { slugify, validSlug } from '../../lib/domain';
+import { normalizePhone, slugify, validSlug } from '../../lib/domain';
+import { PhoneCheck } from '../../components/WhatsApp';
 import { TEMPLATES, getTemplate } from '../../lib/templates';
 import type { PlanCode } from '../../lib/types';
 import { PALETTES } from '../panel/Appearance';
@@ -59,7 +60,7 @@ export default function NewBusiness() {
             name: name.trim(),
             slug,
             plan,
-            whatsapp: whatsapp.replace(/\D/g, ''),
+            whatsapp: normalizePhone(whatsapp).ok ? normalizePhone(whatsapp).digits : whatsapp.replace(/\D/g, ''),
             theme: palette !== null ? { primary: PALETTES[palette].primary, secondary: PALETTES[palette].secondary } : undefined,
             trialDays,
             ownerEmail: email.trim(),
@@ -144,7 +145,7 @@ export default function NewBusiness() {
           {!isDup && (
             <>
               <div className="grid2">
-                <Field label="WhatsApp que recibe pedidos" hint="Con código de país: 5491123456789">
+                <Field label="WhatsApp que recibe pedidos" hint={<PhoneCheck value={whatsapp} />}>
                   <input className="input" inputMode="tel" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} />
                 </Field>
                 <Field label="Plan">

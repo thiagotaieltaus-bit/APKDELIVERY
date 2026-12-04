@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  ChevronRight,
   CalendarDays,
   Banknote,
   Bike,
@@ -58,6 +59,9 @@ import {
   uid,
   validateCustomer,
   waLink,
+  normalizePhone,
+  prettyPhone,
+  HEADER_DEFAULTS,
 } from '../../lib/domain';
 import type { Business, BusinessSettings, Category, Order, OrderInput, OrderItem, PaymentMethodKey, Product, Promotion, PublicStore } from '../../lib/types';
 
@@ -204,6 +208,81 @@ export default function StorePage() {
   return <StoreView store={data} preview={preview} />;
 }
 
+/** Datos clave arriba de todo: WhatsApp, dirección, alias, horario, entrega e Instagram, cada uno con su acción. */
+function StoreInfo({ business: b, show, booking, igUrl, onHours }: { business: Business; show: typeof HEADER_DEFAULTS; booking: boolean; igUrl: string; onHours: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const s = b.settings;
+  const wa = normalizePhone(b.whatsapp);
+  const today = weekdayOf(todayISO());
+  const closure = closureToday(s);
+  const alias = s.paymentMethods.transfer ? (s.transferAlias ?? '').trim() : '';
+  const delivery = [
+    !booking && show.delivery && s.delivery.enabled ? `Envío${s.delivery.zones.length ? ' por zonas' : s.delivery.fee ? ` ${money(s.delivery.fee)}` : ' sin cargo'}` : '',
+    !booking && show.pickup && s.delivery.pickup ? 'Retiro en el local' : '',
+  ].filter(Boolean);
+  const rows: { key: string; icon: React.ReactNode; label: string; value: string; action: string; href?: string; onClick?: () => void }[] = [];
+  if (show.whatsapp && wa.ok) rows.push({ key: 'wa', icon: <WhatsAppIcon size={18} />, label: 'WhatsApp', value: prettyPhone(b.whatsapp), action: 'Escribir', href: waLink(b.whatsapp, `Hola ${b.name}! `) });
+  if (show.address && b.address.trim()) rows.push({ key: 'address', icon: <MapPin />, label: 'Dirección', value: b.address, action: 'Cómo llegar', href: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.address)}` });
+  if (show.alias && alias)
+    rows.push({
+      key: 'alias',
+      icon: <Landmark />,
+      label: 'Alias para transferir',
+      value: alias,
+      action: copied ? 'Copiado ✓' : 'Copiar',
+      onClick: async () => {
+        try {
+          await navigator.clipboard.writeText(alias);
+        } catch {
+          /* sin portapapeles */
+        }
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1800);
+      },
+    });
+  if (show.hours)
+    rows.push({
+      key: 'hours',
+      icon: <Clock />,
+      label: 'Hoy',
+      value: closure ? `Cerrado${closure.reason ? `: ${closure.reason}` : ''}` : s.useHours ? (hoursSummary(s, today) === 'Cerrado' ? 'Cerrado' : `De ${hoursSummary(s, today)}`) : 'Todos los días',
+      action: s.useHours ? 'Ver semana' : '',
+      onClick: s.useHours ? onHours : undefined,
+    });
+  if (delivery.length) rows.push({ key: 'delivery', icon: s.delivery.enabled && show.delivery ? <Bike /> : <StoreIcon />, label: 'Entrega', value: delivery.join(' · '), action: '' });
+  if (show.instagram && igUrl) rows.push({ key: 'ig', icon: <Instagram />, label: 'Instagram', value: `@${instagramUser(b.instagram)}`, action: 'Ver perfil', href: igUrl });
+  if (!rows.length) return null;
+  return (
+    <div className="store-info">
+      {rows.map((r) => {
+        const body = (
+          <>
+            <span className={`si-ic si-${r.key}`}>{r.icon}</span>
+            <span className="si-txt">
+              <small>{r.label}</small>
+              <strong>{r.value}</strong>
+            </span>
+            {r.action && <span className="si-act">{r.action}</span>}
+          </>
+        );
+        return r.href ? (
+          <a key={r.key} className="si-row" href={r.href} target="_blank" rel="noreferrer">
+            {body}
+          </a>
+        ) : r.onClick ? (
+          <button key={r.key} type="button" className="si-row" onClick={r.onClick}>
+            {body}
+          </button>
+        ) : (
+          <div key={r.key} className="si-row">
+            {body}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function StoreSkeleton() {
   return (
     <div className="store">
@@ -234,8 +313,7 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
   const [showCart, setShowCart] = useState(false);
   const [showHours, setShowHours] = useState(false);
   const [q, setQ] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [bump, setBump] = useState(false);
+    const [bump, setBump] = useState(false);
   const [stuck, setStuck] = useState(false);
   const [done, setDone] = useState<{ order: Order; premium: boolean } | null>(() => {
     if (preview) return null;
@@ -250,7 +328,7 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
   const navRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const spyLock = useRef(0);
-  const ready = b.whatsapp.replace(/\D/g, '').length >= 10; // sin WhatsApp no hay a dónde mandar el pedido
+  const ready = normalizePhone(b.whatsapp).ok; // sin WhatsApp no hay a dónde mandar el pedido
   const booking = isBooking(b.settings);
   // Con turnos se reserva para otro momento: se puede reservar aunque ahora esté cerrado.
   const isOpen = (booking || isOpenNow(b.settings)) && ready;
@@ -260,7 +338,7 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
   const promos = useMemo(() => livePromos(store), [store]);
   const avail = (p: Product) => available(p, premium);
   const igUrl = instagramUrl(b.instagram);
-  const show = { hours: true, delivery: true, pickup: true, address: true, instagram: true, ...b.settings.header };
+  const show = { ...HEADER_DEFAULTS, ...b.settings.header };
   const loc = useLocation();
   const navigate = useNavigate();
   // Llegó desde Geskko (por ejemplo, "Probar la tienda de ejemplo"): botón para volver.
@@ -317,7 +395,7 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
         const vis = entries.filter((e) => e.isIntersecting).sort((a, c) => a.boundingClientRect.top - c.boundingClientRect.top)[0];
         if (vis) setActiveCat(vis.target.id.replace('cat-', ''));
       },
-      { rootMargin: '-90px 0px -55% 0px' },
+      { rootMargin: '-130px 0px -50% 0px' },
     );
     document.querySelectorAll('.store-section').forEach((el) => io.observe(el));
     return () => {
@@ -364,7 +442,7 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
     setActiveCat(id);
     spyLock.current = Date.now() + 800;
     const el = document.getElementById(`cat-${id}`);
-    if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 72, behavior: 'smooth' });
+    if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - (navRef.current?.offsetHeight ?? 72) - 6, behavior: 'smooth' });
   }
 
   return (
@@ -381,11 +459,6 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
           <div className="grow">
             <div className="spread" style={{ alignItems: 'flex-start' }}>
               <h1 className="grow">{b.name}</h1>
-              {show.instagram && igUrl && (
-                <a className="ig-btn" href={igUrl} target="_blank" rel="noreferrer" aria-label={`Instagram de ${b.name}`} title={`@${instagramUser(b.instagram)} en Instagram`}>
-                  <Instagram />
-                </a>
-              )}
               {booking ? (
                 <span className="status-pill open">
                   <CalendarDays size={13} /> Turnos online
@@ -402,28 +475,7 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
               </p>
             )}
           </div>
-          <div className="store-chips">
-            {show.hours && b.settings.useHours && (
-              <button className="store-chip" onClick={() => setShowHours(true)}>
-                <Clock /> Horarios
-              </button>
-            )}
-            {!booking && show.delivery && b.settings.delivery.enabled && (
-              <span className="store-chip">
-                <Bike /> Envío{b.settings.delivery.zones.length ? ' por zonas' : b.settings.delivery.fee ? ` ${money(b.settings.delivery.fee)}` : ' sin cargo'}
-              </span>
-            )}
-            {!booking && show.pickup && b.settings.delivery.pickup && (
-              <span className="store-chip">
-                <StoreIcon /> Retiro en el local
-              </span>
-            )}
-            {show.address && b.address && (
-              <span className="store-chip">
-                <MapPin /> {b.address}
-              </span>
-            )}
-          </div>
+          <StoreInfo business={b} show={show} booking={booking} igUrl={igUrl} onHours={() => setShowHours(true)} />
         </div>
 
         {!isOpen && (
@@ -462,39 +514,31 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
         )}
 
         <div className={`store-nav ${stuck ? 'stuck' : ''}`} ref={navRef}>
-          <div className="store-nav-inner">
-            {!q && sections.length > 1 && (
-              <div className="cat-tabs" ref={tabsRef} role="tablist" aria-label="Categorías">
-                {sections.map((s) => (
-                  <button key={s.id} data-cat={s.id} role="tab" aria-selected={activeCat === s.id} className={activeCat === s.id ? 'on' : ''} onClick={() => goTo(s.id)}>
-                    {s.name}
-                  </button>
-                ))}
-              </div>
-            )}
-            {(q || sections.length <= 1) && <div className="grow" />}
-            <button className={`nav-cart ${count ? 'has' : ''} ${bump ? 'bump' : ''}`} onClick={() => (count ? setShowCart(true) : setEmptyCart(true))} aria-label={count ? `Carrito: ${count} ${count === 1 ? 'producto' : 'productos'}` : 'Carrito vacío'} title="Carrito">
-              <ShoppingBag />
-              {count > 0 && <b>{count}</b>}
-            </button>
-            <div className={`store-search ${searchOpen || q ? 'open' : ''}`}>
+          <div className="store-tools">
+            <div className="store-search">
               <Search />
-              <input
-                className="input"
-                placeholder="Buscar…"
-                aria-label="Buscar productos"
-                value={q}
-                onFocus={() => setSearchOpen(true)}
-                onBlur={() => setSearchOpen(false)}
-                onChange={(e) => setQ(e.target.value)}
-              />
+              <input className="input" placeholder={`Buscar en ${b.settings.labels.catalog.toLowerCase()}…`} aria-label="Buscar productos" value={q} onChange={(e) => setQ(e.target.value)} />
               {q && (
-                <button className="btn ghost icon sm" style={{ position: 'absolute', right: 2, top: 2 }} onMouseDown={(e) => e.preventDefault()} onClick={() => setQ('')} aria-label="Borrar búsqueda">
+                <button className="btn ghost icon sm" onClick={() => setQ('')} aria-label="Borrar búsqueda">
                   <X />
                 </button>
               )}
             </div>
+            <button className={`nav-cart ${count ? 'has' : ''} ${bump ? 'bump' : ''}`} onClick={() => (count ? setShowCart(true) : setEmptyCart(true))} aria-label={count ? `Carrito: ${count} ${count === 1 ? 'producto' : 'productos'}` : 'Carrito vacío'} title="Carrito">
+              <ShoppingBag />
+              <span className="nc-label">{count ? money(subtotal - cartDiscount) : 'Carrito'}</span>
+              {count > 0 && <b>{count}</b>}
+            </button>
           </div>
+          {!q && sections.length > 1 && (
+            <div className="cat-tabs" ref={tabsRef} role="tablist" aria-label="Categorías">
+              {sections.map((s) => (
+                <button key={s.id} data-cat={s.id} role="tab" aria-selected={activeCat === s.id} className={activeCat === s.id ? 'on' : ''} onClick={() => goTo(s.id)}>
+                  {s.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {sections.length === 0 && <div className="empty">Todavía no hay productos cargados.</div>}
@@ -639,7 +683,7 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
           isOpen={isOpen}
           setCart={setCart}
           onClose={() => setShowCart(false)}
-          onDone={(res) => {
+          onDone={(res, wa) => {
             setCart([]);
             setShowCart(false);
             try {
@@ -649,7 +693,10 @@ function StoreView({ store, preview = false }: { store: PublicStore; preview?: b
             }
             setDone(res);
             window.scrollTo(0, 0);
-            window.open(waLink(b.whatsapp, orderWhatsAppText(b, res.order, res.premium)), '_blank');
+            const url = waLink(b.whatsapp, orderWhatsAppText(b, res.order, res.premium));
+            if (wa) {
+              if (!wa.closed) wa.location.href = url;
+            } else if (!preview) location.href = url; // sin pestañas nuevas: se abre acá y al volver se ve el pedido
           }}
         />
       )}
@@ -878,7 +925,7 @@ function CheckoutSheet({
   isOpen: boolean;
   setCart: (f: (c: CartLine[]) => CartLine[]) => void;
   onClose: () => void;
-  onDone: (r: { order: Order; premium: boolean }) => void;
+  onDone: (r: { order: Order; premium: boolean }, wa: Window | null) => void;
 }) {
   const { business: b, products } = store;
   const s = b.settings;
@@ -906,7 +953,7 @@ function CheckoutSheet({
     setForm((f) => ({ ...f, [k]: v }));
   };
 
-  const input: OrderInput = { ...form, items: cart.map((l) => ({ productId: l.productId, quantity: l.quantity, choices: l.choices, note: l.note })) };
+  const input: OrderInput = { ...form, phone: booking ? form.phone : '', items: cart.map((l) => ({ productId: l.productId, quantity: l.quantity, choices: l.choices, note: l.note })) };
   let preview: ReturnType<typeof priceOrder> | null = null;
   let previewErr = '';
   try {
@@ -938,11 +985,14 @@ function CheckoutSheet({
       return fail((e as Error).message);
     }
     setBusy(true);
+    // WhatsApp se abre en una pestaña nueva en el mismo toque (si se abre después, el celular lo bloquea).
+    const wa = new URLSearchParams(location.search).has('preview') ? null : window.open('', '_blank');
     try {
       writeJson('pp_customer', { customerName: form.customerName, phone: form.phone, address: form.address });
       const res = await api.createOrder(b.slug, input);
-      onDone(res);
+      onDone(res, wa);
     } catch (e) {
+      wa?.close();
       fail(e instanceof Error ? e.message : 'No se pudo enviar el pedido.');
     } finally {
       setBusy(false);
@@ -1085,14 +1135,20 @@ function CheckoutSheet({
               </button>
             </div>
           )}
-          <div className="grid2">
-            <Field label="Nombre">
-              <input className="input" autoComplete="name" value={form.customerName} onChange={(e) => set('customerName', e.target.value)} placeholder="Tu nombre" />
+          {booking ? (
+            <div className="grid2">
+              <Field label="Nombre">
+                <input className="input" autoComplete="name" value={form.customerName} onChange={(e) => set('customerName', e.target.value)} placeholder="Tu nombre" />
+              </Field>
+              <Field label="Teléfono (WhatsApp)" hint="Para avisarte si hay algún cambio en tu turno.">
+                <input className="input" type="tel" autoComplete="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="11 2345 6789" />
+              </Field>
+            </div>
+          ) : (
+            <Field label="Tu nombre">
+              <input className="input" autoComplete="name" value={form.customerName} onChange={(e) => set('customerName', e.target.value)} placeholder="Para saber de quién es el pedido" />
             </Field>
-            <Field label="Teléfono (WhatsApp)">
-              <input className="input" type="tel" autoComplete="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="11 2345 6789" />
-            </Field>
-          </div>
+          )}
           {!booking && form.fulfillment === 'delivery' && (
             <>
               {s.delivery.zones.length > 0 && (
@@ -1231,7 +1287,7 @@ function Done({ business: b, order, premium, onBack }: { business: Business; ord
         </p>
       )}
       <p className="muted" style={{ animation: 'fade-up .4s .25s both', fontFamily: 'var(--font)' }}>
-        Último paso: <strong>enviá el mensaje por WhatsApp</strong> para que {b.name} lo reciba.
+        Abrimos WhatsApp con {order.appointmentAt ? 'tu reserva' : 'tu pedido'} ya escrito: <strong>solo tocá Enviar</strong> para que {b.name} lo reciba.
       </p>
       <div className="ticket">
         <div className="spread">
@@ -1273,17 +1329,35 @@ function Done({ business: b, order, premium, onBack }: { business: Business; ord
         </div>
       </div>
       <div className="stack">
-        <a className="btn wa lg block wa-pulse" href={link} target="_blank" rel="noreferrer">
+        <a className="btn wa lg block" href={link} target="_blank" rel="noreferrer">
           <WhatsAppIcon size={20} /> {order.appointmentAt ? 'Enviar reserva por WhatsApp' : 'Enviar pedido por WhatsApp'}
         </a>
+        <p className="muted xs" style={{ margin: '-4px 0 0', textAlign: 'center', fontFamily: 'var(--font)' }}>
+          ¿No se abrió? Tocá el botón verde.
+        </p>
         {order.paymentMethod === 'mercadopago' && /^https:\/\//i.test(b.settings.paymentLink ?? '') && (
           <a className="btn primary lg block" href={b.settings.paymentLink} target="_blank" rel="noreferrer">
             Pagar {money(order.total)} ahora
           </a>
         )}
         {premium && (
-          <a className="btn lg block" href={trackingUrl(b.slug, order.trackingToken)}>
-            {order.appointmentAt ? 'Ver mi turno' : 'Seguir mi pedido'}
+          <a className="track-cta" href={trackingUrl(b.slug, order.trackingToken)}>
+            <span className="tc-txt">
+              <strong>{order.appointmentAt ? 'Ver mi turno' : 'Seguir mi pedido'}</strong>
+              <small>{order.appointmentAt ? 'El día, el horario y si hay algún cambio.' : order.fulfillment === 'delivery' ? 'Vas a ver cuando lo acepten, cuando salga y cuando llegue.' : 'Vas a ver cuando lo acepten y cuando esté listo para retirar.'}</small>
+            </span>
+            {!order.appointmentAt && (
+              <span className="tc-steps" aria-hidden>
+                <i className="on" />
+                <b />
+                <i />
+                <b />
+                <i />
+                <b />
+                <i />
+              </span>
+            )}
+            <ChevronRight className="tc-go" />
           </a>
         )}
         <button className="btn ghost" onClick={onBack}>

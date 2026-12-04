@@ -70,7 +70,7 @@ interface DemoIntent {
   createdAt: string;
 }
 
-const KEY = 'pp_demo_db_v5';
+const KEY = 'pp_demo_db_v6';
 const SESSION_KEY = 'pp_demo_session';
 const CHANNEL = 'pp_demo_changes';
 
@@ -363,7 +363,7 @@ function seed(): Db {
   const demo = d.businesses[0];
   const dp = d.products.filter((p) => p.businessId === demo.id);
   sample(demo, 'Lucía Gómez', 0, 'new', 45, [{ productId: dp[0].id, quantity: 1, choices: [] }]);
-  sample(demo, 'Martín Pérez', 1, 'preparing', 30, [{ productId: dp[0].id, quantity: 2, choices: [] }], { fulfillment: 'pickup' });
+  sample(demo, 'Martín Pérez', 1, 'accepted', 30, [{ productId: dp[0].id, quantity: 2, choices: [] }], { fulfillment: 'pickup' });
   sample(demo, 'Sofía Díaz', 2, 'delivered', 15, [{ productId: dp[0].id, quantity: 3, choices: [] }]);
 
   // La barbería de ejemplo: turnos ya reservados para hoy y los próximos días.
@@ -411,8 +411,8 @@ function seed(): Db {
   sample(pz, 'Lucía Fernández', 10, 'new', 3, [{ productId: prod('Muzzarella').id, quantity: 2, choices: grande('Muzzarella') }, { productId: gaseosa.id, quantity: 1, choices: [] }]);
   sample(pz, 'Diego Romero', 11, 'new', 6, [{ productId: prod('Napolitana').id, quantity: 2, choices: grande('Napolitana') }], { fulfillment: 'pickup' });
   sample(pz, 'Martín Sosa', 12, 'accepted', 14, [{ productId: prod('Empanadas').id, quantity: 2, choices: [choice('Empanadas', 'Cantidad', 'Docena'), choice('Empanadas', 'Gustos', 'Carne'), choice('Empanadas', 'Gustos', 'Jamón y queso')], note: 'Bien cocidas' }, { productId: prod('Especial').id, quantity: 1, choices: grande('Especial') }]);
-  sample(pz, 'Valentina Ruiz', 13, 'preparing', 22, [{ productId: prod('Muzzarella').id, quantity: 1, choices: grande('Muzzarella') }, { productId: prod('Empanadas').id, quantity: 1, choices: [choice('Empanadas', 'Cantidad', 'Docena')] }]);
-  sample(pz, 'Sofía Acosta', 14, 'preparing', 41, [{ productId: prod('Napolitana').id, quantity: 1, choices: grande('Napolitana') }, { productId: gaseosa.id, quantity: 2, choices: [] }]);
+  sample(pz, 'Valentina Ruiz', 13, 'accepted', 22, [{ productId: prod('Muzzarella').id, quantity: 1, choices: grande('Muzzarella') }, { productId: prod('Empanadas').id, quantity: 1, choices: [choice('Empanadas', 'Cantidad', 'Docena')] }]);
+  sample(pz, 'Sofía Acosta', 14, 'accepted', 41, [{ productId: prod('Napolitana').id, quantity: 1, choices: grande('Napolitana') }, { productId: gaseosa.id, quantity: 2, choices: [] }]);
   sample(pz, 'Julián Torres', 15, 'on_the_way', 35, [{ productId: prod('Muzzarella').id, quantity: 3, choices: grande('Muzzarella') }]);
   sample(pz, 'Carla Méndez', 16, 'delivered', 80, [{ productId: prod('Especial').id, quantity: 2, choices: grande('Especial') }]);
   return d;
@@ -641,7 +641,7 @@ export function createLocalApi(): Api {
       if (!o) return delay(null);
       const b = findBusiness(o.businessId);
       if (!hasPremium(b)) return delay(null);
-      return delay({ order: o, businessName: b.name, businessSlug: b.slug, whatsapp: b.whatsapp, theme: b.theme });
+      return delay({ order: o, businessName: b.name, businessSlug: b.slug, whatsapp: b.whatsapp, theme: b.theme, address: b.address, transferAlias: b.settings.paymentMethods.transfer ? (b.settings.transferAlias ?? '') : '' });
     },
 
     async getBusiness(id) {

@@ -23,11 +23,11 @@ const ok = (cond, msg) => {
   if (!cond) throw new Error('FALLÓ: ' + msg);
   console.log('✓', msg);
 };
-const db = () => page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v5')));
+const db = () => page.evaluate(() => JSON.parse(localStorage.getItem('pp_demo_db_v6')));
 const setDb = (fn) => page.evaluate((src) => {
-  const d = JSON.parse(localStorage.getItem('pp_demo_db_v5'));
+  const d = JSON.parse(localStorage.getItem('pp_demo_db_v6'));
   new Function('d', src)(d);
-  localStorage.setItem('pp_demo_db_v5', JSON.stringify(d));
+  localStorage.setItem('pp_demo_db_v6', JSON.stringify(d));
 }, fn);
 const pizza = async () => (await db()).businesses.find((b) => b.slug === 'pizzeria-demo');
 
@@ -41,8 +41,8 @@ await m.setViewportSize({ width: 390, height: 844 });
 await m.goto(`${BASE}/pizzeria-demo`);
 await m.getByRole('heading', { name: 'Fuego Pizzería' }).waitFor();
 ok(await vis(m.locator('.promo-pill', { hasText: '2x1 en Muzzarella' })), 'la tienda muestra las promociones activas');
-const ig = await m.locator('a.ig-btn').getAttribute('href');
-ok(ig === 'https://instagram.com/fuegopizzeria' || ig === 'https://www.instagram.com/fuegopizzeria/', `el logo de Instagram lleva al perfil (${ig})`);
+const ig = await m.locator('a.si-row', { hasText: 'Instagram' }).getAttribute('href');
+ok(ig === 'https://instagram.com/fuegopizzeria' || ig === 'https://www.instagram.com/fuegopizzeria/', `el Instagram de la cabecera lleva al perfil (${ig})`);
 await m.locator('.p-card').filter({ has: m.getByText('Muzzarella', { exact: true }) }).click();
 await m.getByRole('button', { name: 'Más' }).click();
 await m.getByRole('button', { name: /Agregar/ }).click();
@@ -51,7 +51,6 @@ ok(await vis(m.getByText('2x1 en Muzzarella').last()), 'el carrito aplica el 2x1
 await shot('x1-carrito-2x1', m);
 await m.getByRole('button', { name: /Continuar/ }).click();
 await m.getByLabel('Nombre').fill('Prueba Promo');
-await m.getByLabel('Teléfono (WhatsApp)').fill('11 5555 4444');
 await m.getByLabel('Dirección').fill('Mitre 100').catch(() => {});
 await m.getByRole('button', { name: /Hacer pedido/ }).click();
 await m.getByRole('heading', { name: /Pedido #\d+ listo/ }).waitFor();
@@ -100,15 +99,18 @@ ok(await vis(m.locator('.p-card', { hasText: 'Gaseosa 1,5 L' }).getByText(/Queda
 // Tablero: reloj, colores, reordenar, borrar
 await page.goto(`${BASE}/panel/pedidos`);
 ok(await vis(page.locator('.live-clock')), 'el tablero muestra un reloj');
-ok(await vis(page.locator('.wait-bar').first()), 'cada pedido muestra el tiempo de espera');
-ok((await page.locator('.status-legend button').count()) >= 5, 'hay una leyenda de colores por estado');
-const col = page.locator('[data-col="new"]');
-const firstNum = async () => (await col.locator('.kcard').first().getByRole('button', { name: /^Ver pedido/ }).getAttribute('aria-label'));
-const firstBefore = await firstNum();
-await col.locator('.kcard').first().getByRole('button', { name: 'Bajar' }).click();
-await page.waitForTimeout(500);
-const firstAfter = await firstNum();
-ok(firstBefore !== firstAfter, 'se puede cambiar el orden de los pedidos');
+ok(await vis(page.locator('.oc-wait').first()), 'cada pedido muestra el tiempo que lleva esperando');
+ok((await page.locator('.ob-head').count()) === 4, 'el tablero tiene los 4 pasos: nuevo, aceptado, en camino y entregado');
+ok(!(await page.getByText('Demora objetivo').count()), 'sin "demora objetivo"');
+const dbNow = await db();
+const pzId = dbNow.businesses.find((b) => b.slug === 'pizzeria-demo').id;
+const news = dbNow.orders.filter((o) => o.businessId === pzId && o.status === 'new').sort((a, c) => a.createdAt.localeCompare(c.createdAt));
+const firstCard = await page.locator('[data-col="new"] .oc').first().getByRole('button', { name: /^Ver pedido/ }).getAttribute('aria-label');
+ok(firstCard === `Ver pedido ${news[0].number}`, 'los pedidos que llegan primero quedan arriba (los nuevos se suman abajo)');
+const paid0 = await page.locator('.paid-toggle').first().getAttribute('aria-pressed');
+await page.locator('.paid-toggle').first().click();
+await page.waitForTimeout(400);
+ok((await page.locator('.paid-toggle').first().getAttribute('aria-pressed')) !== paid0, 'la casilla "Cobrado" se tilda con un toque');
 await shot('x3-tablero');
 
 const count0 = (await db()).orders.length;
